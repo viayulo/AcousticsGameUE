@@ -25,6 +25,20 @@ void FAcousticsSpatializerModule::StartupModule()
         // Add on the relative location of the third party dll and load it
         FString LibraryPath;
 
+#if ACOUSTICS_USE_STEAM_AUDIO
+        LibraryPath = FPaths::Combine(*BaseDir, c_SteamAudioThirdPartyPath);
+        if (!FPaths::FileExists(LibraryPath))
+        {
+            LibraryPath = FPaths::Combine(FPlatformProcess::BaseDir(), TEXT("phonon.dll"));
+        }
+
+        m_HrtfDspDll = !LibraryPath.IsEmpty() ? FPlatformProcess::GetDllHandle(*LibraryPath) : nullptr;
+        if (m_HrtfDspDll == nullptr)
+        {
+            UE_LOG(LogProjectAcousticsSpatializer, Error, TEXT("phonon.dll not found!"));
+            return;
+        }
+#else
         LibraryPath = FPaths::Combine(*BaseDir, c_HrtfDspThirdPartyPath);
 
         m_HrtfDspDll = !LibraryPath.IsEmpty() ? FPlatformProcess::GetDllHandle(*LibraryPath) : nullptr;
@@ -33,9 +47,10 @@ void FAcousticsSpatializerModule::StartupModule()
             UE_LOG(LogProjectAcousticsSpatializer, Error, TEXT("HrtfDsp.dll not found!"));
             return;
         }
+#endif
     }
 #elif PLATFORM_ANDROID
-    // unnecessary to pre-load the library on Android
+    // Steam Audio (libphonon.so) is packaged and loaded via ProjectAcousticsSpatializer_APL.xml on Android
 #else
     UE_LOG(
         LogProjectAcousticsSpatializer,

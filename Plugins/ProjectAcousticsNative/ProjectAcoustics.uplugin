@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
 	"Version": 8,
-	"VersionName": "2022.1.426+community.8",
-	"FriendlyName": "Project Acoustics for Unreal Audio (Unofficial)",
-	"Description": "Sound propagation design using accurate wave physics. Performs per-source processing of acoustic parameters and renders using native Unreal Audio. Implements Unreal's Source Data Override audio extension.",
+	"VersionName": "2022.1.426+community.8-phonon.1",
+	"FriendlyName": "Project Acoustics for Unreal Audio (Unofficial, Phonon Backend)",
+	"Description": "Sound propagation design using accurate wave physics. Performs per-source processing of acoustic parameters and renders using native Unreal Audio, with Steam Audio (libphonon) HRTF/spatial reverb rendering on Android (16 KB page-size compatible) and optionally on Windows.",
 	"Category": "Audio",
 	"CreatedBy": "Microsoft Corporation",
 	"CreatedByURL": "http://www.microsoft.com",

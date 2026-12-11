@@ -18,7 +18,11 @@ void FAcousticsSourceBufferListener::OnSourceReleased(const int32 InSourceId)
 void FAcousticsSourceBufferListener::OnNewBuffer(const ISourceBufferListener::FOnNewBufferParams& InParams)
 {
     check(InParams.NumChannels != 0)
+#if ACOUSTICS_USE_STEAM_AUDIO
+    check(InParams.SampleRate > 0);
+#else
     check(InParams.SampleRate == 48000);
+#endif
 
     // We can receive multi-channel input. That input will be interleaved
     auto samplesPerSource = InParams.NumSamples / InParams.NumChannels;

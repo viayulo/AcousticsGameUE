@@ -16,24 +16,41 @@
         <isArch arch="x86">
             <setBool result="bSupported" value="true"/>
         </isArch>
+        <isArch arch="x86_64">
+            <setBool result="bSupported" value="true"/>
+        </isArch>
     </init>
 
     <!-- optional files or directories to copy to Intermediate/Android/APK -->
     <resourceCopies>
         <isArch arch="armeabi-v7a">
-            <log text="Copying libHrtpDsp.so"/>
-            <copyFile src="$S(AbsPluginDir)/../ThirdParty/Android/armeabi-v7a/libHrtfDsp.so"
-                              dst="$S(BuildDir)/libs/armeabi-v7a/libHrtfDsp.so" />
+            <log text="Copying libphonon.so (armeabi-v7a)"/>
+            <copyFile src="$S(AbsPluginDir)/../ThirdParty/Android/armeabi-v7a/libphonon.so"
+                              dst="$S(BuildDir)/libs/armeabi-v7a/libphonon.so" />
         </isArch>
         <isArch arch="arm64-v8a">
-            <log text="Copying libHrtpDsp.so"/>
-            <copyFile src="$S(AbsPluginDir)/../ThirdParty/Android/arm64-v8a/libHrtfDsp.so"
-                              dst="$S(BuildDir)/libs/arm64-v8a/libHrtfDsp.so" />
+            <log text="Copying libphonon.so (arm64-v8a)"/>
+            <copyFile src="$S(AbsPluginDir)/../ThirdParty/Android/arm64-v8a/libphonon.so"
+                              dst="$S(BuildDir)/libs/arm64-v8a/libphonon.so" />
         </isArch>
         <isArch arch="x86">
-            <log text="Copying libHrtpDsp.so"/>
-            <copyFile src="$S(AbsPluginDir)/../ThirdParty/Android/x86/libHrtfDsp.so"
-                              dst="$S(BuildDir)/libs/x86/libHrtfDsp.so" />
+            <log text="Copying libphonon.so (x86)"/>
+            <copyFile src="$S(AbsPluginDir)/../ThirdParty/Android/x86/libphonon.so"
+                              dst="$S(BuildDir)/libs/x86/libphonon.so" />
+        </isArch>
+        <isArch arch="x86_64">
+            <log text="Copying libphonon.so (x86_64)"/>
+            <copyFile src="$S(AbsPluginDir)/../ThirdParty/Android/x86_64/libphonon.so"
+                              dst="$S(BuildDir)/libs/x86_64/libphonon.so" />
         </isArch>
     </resourceCopies>
+
+    <!-- optional libraries to load in GameActivity.java before libUnreal.so -->
+    <soLoadLibrary>
+        <if condition="bSupported">
+            <true>
+                <loadLibrary name="phonon" failmsg="Steam Audio library not loaded and required!" />
+            </true>
+        </if>
+    </soLoadLibrary>
 </root>
