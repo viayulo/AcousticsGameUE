@@ -119,7 +119,7 @@ void FComputePoolConfigurationDetails::UpdateCostEstimate()
         auto formatUnit = [](auto token, auto value) {
             if (value > 0)
             {
-                return FString::Printf(TEXT("%d %s%s "), value, token, value > 1 ? TEXT("s") : TEXT(""));
+                return FString::Printf(TEXT("%s %s%s "), *LexToString(value), token, value > 1 ? TEXT("s") : TEXT(""));
             }
             return FString();
         };

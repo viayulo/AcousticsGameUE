@@ -973,9 +973,9 @@ void SAcousticsProbesTab::AddStaticMeshToAcousticMesh(
         UE_LOG(
             LogAcoustics,
             Warning,
-            TEXT("Error while adding static mesh [%s], there is no valid render data for LOD %d. Ignoring."),
+            TEXT("Error while adding static mesh [%s], there is no valid render data for LOD %s. Ignoring."),
             *mesh->GetName(),
-            LOD);
+            *LexToString(LOD));
     }
 
     const auto& renderData = mesh->GetLODForExport(LOD);
@@ -1485,9 +1485,9 @@ void SAcousticsProbesTab::AddLandscapeToAcousticMesh(
         UE_LOG(
             LogAcoustics,
             Warning,
-            TEXT("Error while adding static mesh [%s], there is no valid render data for LOD %d. Ignoring."),
+            TEXT("Error while adding static mesh [%s], there is no valid render data for LOD %s. Ignoring."),
             *staticMesh->GetName(),
-            LOD);
+            *LexToString(LOD));
     }
 
     const FStaticMeshLODResources& renderData = staticMesh->GetLODForExport(LOD);
@@ -1635,9 +1635,9 @@ void SAcousticsProbesTab::AddNavmeshToAcousticMesh(
     UE_LOG(
         LogAcoustics,
         Warning,
-        TEXT("Nav mesh [%s] has no valid render data for LOD %d. Triggering navigation build..."),
+        TEXT("Nav mesh [%s] has no valid render data for LOD %s. Triggering navigation build..."),
         *navActor->GetName(),
-        LOD);
+        *LexToString(LOD));
 
     // trigger navigation rebuild and block on it so we can export it
     navActor->RebuildAll();

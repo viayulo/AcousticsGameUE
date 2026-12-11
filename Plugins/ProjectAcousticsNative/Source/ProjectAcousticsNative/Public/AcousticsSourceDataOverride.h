@@ -51,7 +51,7 @@ private:
         FWaveInstance* InOutWaveInstance);
     inline FName GetSourceName(const uint32 SourceId)
     {
-        return FName(FString::Printf(TEXT("Source_%d"), SourceId));
+        return FName(FString::Printf(TEXT("Source_%s"), *LexToString(SourceId)));
     }
 
 private:

@@ -436,9 +436,9 @@ void SAcousticsObjectsTab::Tick(const FGeometry& AllottedGeometry, const double 
             nav += 1;
         }
     }
-    m_NumSelected = FString::Printf(TEXT("Currently selected objects: %d"), selected);
-    m_NumGeo = FString::Printf(TEXT("Tagged objects for Geometry: %d"), geo);
-    m_NumNav = FString::Printf(TEXT("Tagged objects for Navigation: %d"), nav);
+    m_NumSelected = FString::Printf(TEXT("Currently selected objects: %s"), *LexToString(selected));
+    m_NumGeo = FString::Printf(TEXT("Tagged objects for Geometry: %s"), *LexToString(geo));
+    m_NumNav = FString::Printf(TEXT("Tagged objects for Navigation: %s"), *LexToString(nav));
 }
 
 void SAcousticsObjectsTab::OnAcousticsRadioButtonChanged(ECheckBoxState inState)

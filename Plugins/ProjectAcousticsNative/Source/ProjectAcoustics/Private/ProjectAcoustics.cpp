@@ -447,9 +447,9 @@ bool FProjectAcousticsModule::UpdateObjectParameters(
             UE_LOG(
                 LogAcousticsRuntime,
                 Warning,
-                TEXT("No acoustic query result found for source:%d. This most likely means a background query "
+                TEXT("No acoustic query result found for source:%s. This most likely means a background query "
                      "did not complete in time."),
-                sourceObjectId);
+                *LexToString(sourceObjectId));
         }
     }
     else
@@ -457,8 +457,8 @@ bool FProjectAcousticsModule::UpdateObjectParameters(
         UE_LOG(
             LogAcousticsRuntime,
             Error,
-            TEXT("No key found in the acoustic query map for source:%d. This most likely means this source "
-                 "did not register first (RegisterSourceObject) before updating."), sourceObjectId);
+            TEXT("No key found in the acoustic query map for source:%s. This most likely means this source "
+                 "did not register first (RegisterSourceObject) before updating."), *LexToString(sourceObjectId));
         m_AcousticQueryResultMapLock.Unlock();
         return false;
     }
@@ -534,13 +534,13 @@ bool FProjectAcousticsModule::UpdateObjectParameters(
             sourceObjectId, sourceLocation, listenerLocation, querySuccess, objectParams, queryDebugInfo);
         int  NumMessages;
         const TritonRuntime::QueryDebugInfo::DebugMessage* Messages = queryDebugInfo.GetMessageList(NumMessages);
-        UE_LOG(LogAcousticsRuntime, Verbose, TEXT("%s : Query for ObjID[%llu] at [%.2f, %.2f, %.2f] failed with %d messages:"),
+        UE_LOG(LogAcousticsRuntime, Verbose, TEXT("%s : Query for ObjID[%llu] at [%.2f, %.2f, %.2f] failed with %s messages:"),
             ANSI_TO_TCHAR(__FUNCTION__),
             sourceObjectId,
             sourceLocation.X,
             sourceLocation.Y,
             sourceLocation.Z,
-            NumMessages);
+            *LexToString(NumMessages));
         for (int i=0; i<NumMessages; i++)
         {
             UE_LOGFMT(LogAcousticsRuntime, Verbose, "  {0}", Messages[i].MessageString);

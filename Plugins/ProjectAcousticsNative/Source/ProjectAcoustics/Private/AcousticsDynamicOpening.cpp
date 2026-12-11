@@ -223,9 +223,9 @@ bool UAcousticsDynamicOpening::ExtractOpeningGeometry(
         UE_LOG(
             LogAcousticsRuntime,
             Error,
-            TEXT("Dynamic Opening: [%s]. There is no valid render data for LOD %d. Ignoring."),
+            TEXT("Dynamic Opening: [%s]. There is no valid render data for LOD %s. Ignoring."),
             *Name().ToString(),
-            LOD);
+            *LexToString(LOD));
         return false;
     }
 
@@ -258,9 +258,9 @@ bool UAcousticsDynamicOpening::ExtractOpeningGeometry(
                 LogAcousticsRuntime,
                 Error,
                 TEXT("Dynamic Opening: [%s]. Failed to compute convex hull of portal geometry. Returned number of "
-                     "verts: %d. Ignoring."),
+                     "verts: %s. Ignoring."),
                 *Name().ToString(),
-                hullIndices.Num());
+                *LexToString(hullIndices.Num()));
             return false;
         }
 

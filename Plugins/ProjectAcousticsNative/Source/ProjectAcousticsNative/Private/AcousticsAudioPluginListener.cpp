@@ -69,7 +69,7 @@ void FAcousticsAudioPluginListener::OnListenerInitialize(FAudioDevice* AudioDevi
     // Spawn an ambient actor to host each of the source buses
     for (auto sourceBus : sourceBuses)
     {
-        FName name = FName(FString::Printf(TEXT("ProjectAcousticsVirtualSpeaker%d"), speakerCnt++));
+        FName name = FName(FString::Printf(TEXT("ProjectAcousticsVirtualSpeaker%s"), *LexToString(speakerCnt++)));
         FActorSpawnParameters speakerSpawnParams;
         speakerSpawnParams.Name = name;
         speakerSpawnParams.NameMode = FActorSpawnParameters::ESpawnActorNameMode::Requested;
@@ -99,8 +99,8 @@ void FAcousticsAudioPluginListener::OnListenerInitialize(FAudioDevice* AudioDevi
     UE_LOG(
         LogAcousticsNative,
         Display,
-        TEXT("Spawning %d virtual speakers to render Project Acoustics Spatial Reverb"),
-        m_NumVirtualSpeakers);
+        TEXT("Spawning %s virtual speakers to render Project Acoustics Spatial Reverb"),
+        *LexToString(m_NumVirtualSpeakers));
     m_IsInitialized = true;
 }
 

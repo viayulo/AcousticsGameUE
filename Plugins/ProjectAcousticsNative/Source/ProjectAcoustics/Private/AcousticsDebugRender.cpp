@@ -135,7 +135,7 @@ private:
 
     FString PrintAngle(float angle)
     {
-        FString base = FString::Printf(TEXT("%d"), static_cast<int>(angle));
+        FString base = FString::Printf(TEXT("%s"), *LexToString(static_cast<int>(angle)));
         return base;
     }
 
@@ -392,7 +392,7 @@ void FProjectAcousticsDebugRender::DrawStats()
         {
             auto probeCount = tritonDebug->GetNumProbes();
             Panel.DrawText(
-                FString::Printf(TEXT("Loaded: %s [%d probes]"), *m_LoadedFilename, probeCount), FColor::White);
+                FString::Printf(TEXT("Loaded: %s [%s probes]"), *m_LoadedFilename, *LexToString(probeCount)), FColor::White);
         }
         else
         {
@@ -401,11 +401,11 @@ void FProjectAcousticsDebugRender::DrawStats()
     }
 
     const auto memoryUsed = m_Acoustics->GetMemoryUsed();
-    Panel.DrawText(FString::Printf(TEXT("RAM usage: [%d]MB"), memoryUsed >> 20), FColor::White);
+    Panel.DrawText(FString::Printf(TEXT("RAM usage: [%s]MB"), *LexToString(memoryUsed >> 20)), FColor::White);
     const auto diskBytesRead = m_Acoustics->GetDiskBytesRead();
-    Panel.DrawText(FString::Printf(TEXT("Disk reads: [%d]MB"), diskBytesRead >> 20), FColor::White);
+    Panel.DrawText(FString::Printf(TEXT("Disk reads: [%s]MB"), *LexToString(diskBytesRead >> 20)), FColor::White);
     Panel.DrawText(
-        FString::Printf(TEXT("Outdoorness: [%d%%]"), static_cast<int>(m_Acoustics->GetOutdoorness() * 100.0f)),
+        FString::Printf(TEXT("Outdoorness: [%s%%]"), *LexToString(static_cast<int>(m_Acoustics->GetOutdoorness() * 100.0f))),
         FColor::White);
 }
 
@@ -927,7 +927,7 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
 
             if (errorCount > 0 || warningCount > 0)
             {
-                errString += FString::Printf(TEXT(" Errors: %d, Warnings: %d"), errorCount, warningCount);
+                errString += FString::Printf(TEXT(" Errors: %s, Warnings: %s"), *LexToString(errorCount), *LexToString(warningCount));
             }
 
             int messageCount = 0;
@@ -1013,8 +1013,8 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
                         {
                             p.DrawText(
                                 FString::Printf(
-                                    TEXT("Distance diff: %d cm"),
-                                    static_cast<int>(openingInfo->DistanceDifference * 100.0f)),
+                                    TEXT("Distance diff: %s cm"),
+                                    *LexToString(static_cast<int>(openingInfo->DistanceDifference * 100.0f))),
                                 sourceColor,
                                 true);
                         }
@@ -1047,12 +1047,12 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
 
                 if (warningCount > 0)
                 {
-                    shortErrString += FString::Printf(TEXT(" WARN: %d"), warningCount);
+                    shortErrString += FString::Printf(TEXT(" WARN: %s"), *LexToString(warningCount));
                 }
 
                 if (errorCount > 0)
                 {
-                    shortErrString += FString::Printf(TEXT(" ERR: %d"), errorCount);
+                    shortErrString += FString::Printf(TEXT(" ERR: %s"), *LexToString(errorCount));
                 }
 
                 printer.DrawText(info.DisplayName.ToString() + " | " + topStr + shortErrString, occColor, false);

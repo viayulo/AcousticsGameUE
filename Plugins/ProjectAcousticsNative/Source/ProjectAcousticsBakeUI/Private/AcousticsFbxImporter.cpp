@@ -115,8 +115,8 @@ void AcousticsFbxImporter::ParseScene(TArray<ObjectMeshFbx>& meshes, float scale
             UE_LOG(
                 LogAcoustics,
                 Warning,
-                TEXT("Couldn't handle material mapping for %d objects, assumed no-material for them."),
-                m_NumObjectsUnhandledMaterials);
+                TEXT("Couldn't handle material mapping for %s objects, assumed no-material for them."),
+                *LexToString(m_NumObjectsUnhandledMaterials));
         }
     }
 }

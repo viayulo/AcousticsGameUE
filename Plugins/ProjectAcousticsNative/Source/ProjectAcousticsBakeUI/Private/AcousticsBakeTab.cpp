@@ -435,7 +435,7 @@ FText SAcousticsBakeTab::GetProbeCountText() const
     if (AcousticsSharedState::IsPrebakeActive())
     {
         auto config = AcousticsSharedState::GetSimulationConfiguration();
-        message = FText::FromString(FString::Printf(TEXT("Probe Count: %d"), config->GetProbeCount()));
+        message = FText::FromString(FString::Printf(TEXT("Probe Count: %s"), *LexToString(config->GetProbeCount())));
     }
     return message;
 }
