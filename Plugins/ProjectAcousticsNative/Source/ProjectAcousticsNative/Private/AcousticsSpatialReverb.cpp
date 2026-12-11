@@ -17,6 +17,19 @@ FAcousticsSpatialReverb::FAcousticsSpatialReverb() :
 {
 }
 
+FAcousticsSpatialReverb::~FAcousticsSpatialReverb()
+{
+#if ACOUSTICS_USE_STEAM_AUDIO
+    CleanupSteamAudio();
+#else
+    if (m_HrtfEngine != nullptr)
+    {
+        HrtfEngineUninitialize(m_HrtfEngine);
+        m_HrtfEngine = nullptr;
+    }
+#endif
+}
+
 bool FAcousticsSpatialReverb::Initialize(
     const FAudioPluginInitializationParams initializationParams, ESpatialReverbQuality reverbQuality)
 {
@@ -30,15 +43,77 @@ bool FAcousticsSpatialReverb::Initialize(
     m_HrtfFrameCount = initializationParams.BufferLength;
     m_MaxSources = initializationParams.NumSources;
     m_InputSampleBuffers.SetNum(m_MaxSources);
-    m_HrtfInputBuffers.SetNum(m_MaxSources);
     for (auto i = 0u; i < m_MaxSources; i++)
     {
         m_InputSampleBuffers[i].SetNumZeroed(m_HrtfFrameCount);
+    }
+
+    m_QualitySetting = reverbQuality;
+
+#if ACOUSTICS_USE_STEAM_AUDIO
+    if (initializationParams.SampleRate <= 0)
+    {
+        UE_LOG(LogAcousticsNative, Error, TEXT("Project Acoustics spatial reverb requires a positive sample rate."));
+        return false;
+    }
+
+    IPLContextSettings contextSettings{};
+    contextSettings.version = STEAMAUDIO_VERSION;
+#if PLATFORM_ANDROID
+    contextSettings.simdLevel = IPL_SIMDLEVEL_NEON;
+#else
+    contextSettings.simdLevel = IPL_SIMDLEVEL_AVX2;
+#endif
+
+    IPLerror status = iplContextCreate(&contextSettings, &m_SteamAudioContext);
+    if (status != IPL_STATUS_SUCCESS || m_SteamAudioContext == nullptr)
+    {
+        UE_LOG(LogAcousticsNative, Error, TEXT("Steam Audio failed to create context for spatial reverb. [%d]"), static_cast<int32>(status));
+        return false;
+    }
+
+    m_SteamAudioSettings.samplingRate = static_cast<IPLint32>(initializationParams.SampleRate);
+    m_SteamAudioSettings.frameSize = static_cast<IPLint32>(m_HrtfFrameCount);
+
+    status = iplAudioBufferAllocate(m_SteamAudioContext, 1, m_SteamAudioSettings.frameSize, &m_ReverbInBuffer);
+    if (status != IPL_STATUS_SUCCESS)
+    {
+        UE_LOG(LogAcousticsNative, Error, TEXT("Steam Audio failed to allocate reverb input buffer. [%d]"), static_cast<int32>(status));
+        CleanupSteamAudio();
+        return false;
+    }
+
+    status = iplAudioBufferAllocate(m_SteamAudioContext, 1, m_SteamAudioSettings.frameSize, &m_ReverbOutBuffer);
+    if (status != IPL_STATUS_SUCCESS)
+    {
+        UE_LOG(LogAcousticsNative, Error, TEXT("Steam Audio failed to allocate reverb output buffer. [%d]"), static_cast<int32>(status));
+        CleanupSteamAudio();
+        return false;
+    }
+
+    if (!SaveOutputChannels())
+    {
+        CleanupSteamAudio();
+        return false;
+    }
+
+    const float defaultSpeakerGain = 1.0f / FMath::Sqrt(static_cast<float>(m_NumOutputChannels));
+    m_SteamAudioSources.SetNum(m_MaxSources);
+    for (uint32 i = 0; i < m_MaxSources; ++i)
+    {
+        m_SteamAudioSources[i].SpeakerGains.Init(defaultSpeakerGain, m_NumOutputChannels);
+    }
+
+    m_IsInitialized = true;
+    return m_IsInitialized;
+#else
+    m_HrtfInputBuffers.SetNum(m_MaxSources);
+    for (auto i = 0u; i < m_MaxSources; i++)
+    {
         m_HrtfInputBuffers[i].Buffer = nullptr;
         m_HrtfInputBuffers[i].Length = 0;
     }
 
-    m_QualitySetting = reverbQuality;
     auto engineType = HrtfEngineType_SpatialReverbOnly_High;
     if (m_QualitySetting == ESpatialReverbQuality::Good)
     {
@@ -57,29 +132,112 @@ bool FAcousticsSpatialReverb::Initialize(
     m_IsInitialized = SaveOutputChannels();
 
     return m_IsInitialized;
+#endif
 }
 
 void FAcousticsSpatialReverb::OnInitSource(const uint32 SourceId, const FName& AudioComponentUserId, USourceDataOverridePluginSourceSettingsBase* InSettings)
 {
-    if (!m_IsInitialized)
+    if (!m_IsInitialized || SourceId >= m_MaxSources)
     {
         return;
     }
+
+#if ACOUSTICS_USE_STEAM_AUDIO
+    FSteamAudioReverbSourceState& sourceState = m_SteamAudioSources[SourceId];
+    if (sourceState.ReflectionEffect == nullptr)
+    {
+        CreateReflectionEffectForSource(sourceState);
+    }
+    else
+    {
+        iplReflectionEffectReset(sourceState.ReflectionEffect);
+    }
+    sourceState.bHasInput = false;
+    sourceState.bHasTail = false;
+#endif
 }
 
 void FAcousticsSpatialReverb::OnReleaseSource(const uint32 SourceId)
 {
-    if (!m_IsInitialized)
+    if (!m_IsInitialized || SourceId >= m_MaxSources)
     {
         return;
     }
     m_InputSampleBuffers[SourceId].SetNumZeroed(m_HrtfFrameCount);
+#if ACOUSTICS_USE_STEAM_AUDIO
+    FSteamAudioReverbSourceState& sourceState = m_SteamAudioSources[SourceId];
+    if (sourceState.ReflectionEffect != nullptr)
+    {
+        iplReflectionEffectReset(sourceState.ReflectionEffect);
+    }
+    sourceState.bHasInput = false;
+    sourceState.bHasTail = false;
+#else
     m_HrtfInputBuffers[SourceId].Buffer = nullptr;
     m_HrtfInputBuffers[SourceId].Length = 0;
+#endif
 }
 
 bool FAcousticsSpatialReverb::SaveOutputChannels()
 {
+#if ACOUSTICS_USE_STEAM_AUDIO
+    if (m_SteamAudioContext == nullptr)
+    {
+        UE_LOG(LogAcousticsNative, Error, TEXT("Steam Audio context not initialized. Can't set up speaker buffers"));
+        return false;
+    }
+
+    m_HrtfSpeakerDirections.Reset();
+    if (m_QualitySetting == ESpatialReverbQuality::Good)
+    {
+        // 3 evenly spaced virtual speakers in the horizontal plane (HrtfEngine coords: +x right, +y up, +z backward)
+        constexpr float kSin120 = 0.8660254037844386f;
+        m_HrtfSpeakerDirections.Add(FVector(0.0, 0.0, -1.0));
+        m_HrtfSpeakerDirections.Add(FVector(kSin120, 0.0, 0.5));
+        m_HrtfSpeakerDirections.Add(FVector(-kSin120, 0.0, 0.5));
+    }
+    else
+    {
+        // 12 virtual speakers uniformly distributed on the sphere (regular icosahedron vertices)
+        const double phi = (1.0 + FMath::Sqrt(5.0)) * 0.5;
+        const double invNorm = 1.0 / FMath::Sqrt(1.0 + phi * phi);
+        const double a = invNorm;
+        const double b = phi * invNorm;
+
+        m_HrtfSpeakerDirections.Add(FVector(0.0,  a,  b));
+        m_HrtfSpeakerDirections.Add(FVector(0.0,  a, -b));
+        m_HrtfSpeakerDirections.Add(FVector(0.0, -a,  b));
+        m_HrtfSpeakerDirections.Add(FVector(0.0, -a, -b));
+        m_HrtfSpeakerDirections.Add(FVector( a,  b, 0.0));
+        m_HrtfSpeakerDirections.Add(FVector( a, -b, 0.0));
+        m_HrtfSpeakerDirections.Add(FVector(-a,  b, 0.0));
+        m_HrtfSpeakerDirections.Add(FVector(-a, -b, 0.0));
+        m_HrtfSpeakerDirections.Add(FVector( b, 0.0,  a));
+        m_HrtfSpeakerDirections.Add(FVector( b, 0.0, -a));
+        m_HrtfSpeakerDirections.Add(FVector(-b, 0.0,  a));
+        m_HrtfSpeakerDirections.Add(FVector(-b, 0.0, -a));
+    }
+
+    m_NumOutputChannels = static_cast<uint32>(m_HrtfSpeakerDirections.Num());
+    m_OutputChannelDirections.SetNum(m_NumOutputChannels);
+    for (auto i = 0u; i < m_NumOutputChannels; i++)
+    {
+        // Convert from HrtfEngine coords to Unreal coords and place 1 meter away
+        m_OutputChannelDirections[i] =
+            AcousticsUtils::HrtfEngineDirectionToUnreal(m_HrtfSpeakerDirections[i]) *
+            AcousticsUtils::c_TritonToUnrealScale;
+    }
+
+    m_OutputSampleBuffers.SetNum(m_NumOutputChannels);
+    m_HasProcessedAudio.SetNumZeroed(m_NumOutputChannels);
+    for (auto i = 0u; i < m_NumOutputChannels; i++)
+    {
+        m_OutputSampleBuffers[i].SetNumZeroed(m_HrtfFrameCount);
+        FMemory::Memset(m_OutputSampleBuffers[i].GetData(), 0, m_HrtfFrameCount * sizeof(float));
+    }
+
+    return true;
+#else
     if (m_HrtfEngine == nullptr)
     {
         UE_LOG(LogAcousticsNative, Error, TEXT("HrtfEngine not initialized. Can't set up speaker buffers"));
@@ -115,6 +273,7 @@ bool FAcousticsSpatialReverb::SaveOutputChannels()
     m_HrtfOutputBuffer.SetNumZeroed(m_HrtfFrameCount * m_NumOutputChannels);
 
     return true;
+#endif
 }
 
 void FAcousticsSpatialReverb::GetOutputChannelDirections(TArray<FVector>& directions, uint32* numOutputChannels)
@@ -173,9 +332,13 @@ void FAcousticsSpatialReverb::SaveInputBuffer(const uint32 sourceId, const float
         }
     }
 
+#if ACOUSTICS_USE_STEAM_AUDIO
+    m_SteamAudioSources[sourceId].bHasInput = true;
+#else
     // Re-activate the input buffer. This tells HrtfEngine there is input to process for this source
     m_HrtfInputBuffers[sourceId].Buffer = inputSampleBufferPtr;
     m_HrtfInputBuffers[sourceId].Length = m_HrtfFrameCount;
+#endif
 }
 
 void FAcousticsSpatialReverb::ProcessAllSources()
@@ -185,6 +348,82 @@ void FAcousticsSpatialReverb::ProcessAllSources()
         return;
     }
 
+#if ACOUSTICS_USE_STEAM_AUDIO
+    for (uint32 ch = 0; ch < m_NumOutputChannels; ++ch)
+    {
+        FMemory::Memzero(m_OutputSampleBuffers[ch].GetData(), m_HrtfFrameCount * sizeof(float));
+    }
+
+    const int32 irSizeSamples = m_SteamAudioSettings.samplingRate * 2;
+    for (uint32 i = 0; i < m_MaxSources; ++i)
+    {
+        FSteamAudioReverbSourceState& source = m_SteamAudioSources[i];
+        if (source.bHasInput && source.ReflectionEffect == nullptr)
+        {
+            CreateReflectionEffectForSource(source);
+        }
+
+        bool bProducedReverb = false;
+        if (source.bHasInput && source.ReflectionEffect != nullptr)
+        {
+            const float* srcData = m_InputSampleBuffers[i].GetData();
+            float* reverbInData = m_ReverbInBuffer.data[0];
+            const float gain = source.WetGainLinear;
+            for (uint32 s = 0; s < m_HrtfFrameCount; ++s)
+            {
+                reverbInData[s] = srcData[s] * gain;
+            }
+
+            const float rt60 = FMath::Clamp(source.DecayTimeSeconds, 0.1f, 10.0f);
+            IPLReflectionEffectParams reflectionParams{};
+            reflectionParams.type = IPL_REFLECTIONEFFECTTYPE_PARAMETRIC;
+            reflectionParams.ir = nullptr;
+            reflectionParams.reverbTimes[0] = rt60;
+            reflectionParams.reverbTimes[1] = FMath::Max(0.1f, rt60 * 0.9f);
+            reflectionParams.reverbTimes[2] = FMath::Max(0.1f, rt60 * 0.75f);
+            reflectionParams.eq[0] = 1.0f;
+            reflectionParams.eq[1] = 1.0f;
+            reflectionParams.eq[2] = 1.0f;
+            reflectionParams.delay = 0;
+            reflectionParams.numChannels = 1;
+            reflectionParams.irSize = irSizeSamples;
+
+            IPLAudioEffectState state = iplReflectionEffectApply(
+                source.ReflectionEffect, &reflectionParams, &m_ReverbInBuffer, &m_ReverbOutBuffer, nullptr);
+            source.bHasTail = (state == IPL_AUDIOEFFECTSTATE_TAILREMAINING);
+            source.bHasInput = false;
+            bProducedReverb = true;
+        }
+        else if (source.bHasTail && source.ReflectionEffect != nullptr)
+        {
+            IPLAudioEffectState state = iplReflectionEffectGetTail(source.ReflectionEffect, &m_ReverbOutBuffer, nullptr);
+            source.bHasTail = (state == IPL_AUDIOEFFECTSTATE_TAILREMAINING);
+            bProducedReverb = true;
+        }
+
+        if (bProducedReverb)
+        {
+            const float* reverbOut = m_ReverbOutBuffer.data[0];
+            for (uint32 ch = 0; ch < m_NumOutputChannels; ++ch)
+            {
+                const float speakerGain = source.SpeakerGains[ch];
+                if (speakerGain > KINDA_SMALL_NUMBER)
+                {
+                    float* dstChannel = m_OutputSampleBuffers[ch].GetData();
+                    for (uint32 s = 0; s < m_HrtfFrameCount; ++s)
+                    {
+                        dstChannel[s] += reverbOut[s] * speakerGain;
+                    }
+                }
+            }
+        }
+    }
+
+    for (uint32 ch = 0; ch < m_NumOutputChannels; ++ch)
+    {
+        m_HasProcessedAudio[ch] = true;
+    }
+#else
     auto outputBufferLength = m_NumOutputChannels * m_HrtfFrameCount;
 
     // Run through HrtfEngine
@@ -209,6 +448,7 @@ void FAcousticsSpatialReverb::ProcessAllSources()
         FMemory::Memcpy(m_OutputSampleBuffers[Channel.ChannelIndex].GetData(), Channel.Values.GetData(), sizeof(float) * Channel.Values.Num());
         m_HasProcessedAudio[Channel.ChannelIndex] = true;
     }
+#endif
 }
 
 void FAcousticsSpatialReverb::CopyOutputChannel(const uint32 outputChannelIndex, float* outputBuffer)
@@ -227,11 +467,128 @@ void FAcousticsSpatialReverb::CopyOutputChannel(const uint32 outputChannelIndex,
 
 void FAcousticsSpatialReverb::SetHrtfParametersForSource(const uint32 sourceId, const HrtfAcousticParameters* params)
 {
-    if (!m_IsInitialized)
+    if (!m_IsInitialized || params == nullptr || sourceId >= m_MaxSources)
     {
         return;
     }
 
+#if ACOUSTICS_USE_STEAM_AUDIO
+    FSteamAudioReverbSourceState& sourceState = m_SteamAudioSources[sourceId];
+    sourceState.WetGainLinear =
+        (params->Wet.LoudnessDb <= -100.0f) ? 0.0f : AcousticsUtils::DbToAmplitude(params->Wet.LoudnessDb);
+    sourceState.DecayTimeSeconds = FMath::Clamp(params->Wet.DecayTimeSeconds, 0.1f, 10.0f);
+    sourceState.Outdoorness = FMath::Clamp(params->Outdoorness, 0.0f, 1.0f);
+    UpdateSourceSpeakerGains(sourceState, params->Wet.WorldLockedArrivalDirection, params->Wet.AngularSpreadDegrees);
+#else
     HrtfEngineSetParametersForSource(m_HrtfEngine, sourceId, params);
+#endif
 }
+
+#if ACOUSTICS_USE_STEAM_AUDIO
+bool FAcousticsSpatialReverb::CreateReflectionEffectForSource(FSteamAudioReverbSourceState& sourceState)
+{
+    if (m_SteamAudioContext == nullptr)
+    {
+        return false;
+    }
+
+    IPLReflectionEffectSettings reflectionSettings{};
+    reflectionSettings.type = IPL_REFLECTIONEFFECTTYPE_PARAMETRIC;
+    reflectionSettings.irSize = m_SteamAudioSettings.samplingRate * 2;
+    reflectionSettings.numChannels = 1;
+
+    IPLerror status = iplReflectionEffectCreate(
+        m_SteamAudioContext, &m_SteamAudioSettings, &reflectionSettings, &sourceState.ReflectionEffect);
+    if (status != IPL_STATUS_SUCCESS)
+    {
+        UE_LOG(LogAcousticsNative, Error, TEXT("Steam Audio failed to create parametric reflection effect. [%d]"), static_cast<int32>(status));
+        sourceState.ReflectionEffect = nullptr;
+        return false;
+    }
+    return true;
+}
+
+void FAcousticsSpatialReverb::UpdateSourceSpeakerGains(
+    FSteamAudioReverbSourceState& sourceState, const VectorF& arrivalDir, float angularSpreadDegrees) const
+{
+    const uint32 numSpeakers = m_NumOutputChannels;
+    if (numSpeakers == 0)
+    {
+        return;
+    }
+
+    sourceState.SpeakerGains.SetNum(numSpeakers);
+
+    const float spread = FMath::Clamp(angularSpreadDegrees / 360.0f, 0.0f, 1.0f);
+    FVector dir(arrivalDir.x, arrivalDir.y, arrivalDir.z);
+    const double dirLenSq = dir.SizeSquared();
+
+    if (spread >= 1.0f - KINDA_SMALL_NUMBER || dirLenSq <= KINDA_SMALL_NUMBER)
+    {
+        const float isoGain = 1.0f / FMath::Sqrt(static_cast<float>(numSpeakers));
+        for (uint32 ch = 0; ch < numSpeakers; ++ch)
+        {
+            sourceState.SpeakerGains[ch] = isoGain;
+        }
+        return;
+    }
+
+    dir /= FMath::Sqrt(dirLenSq);
+    const float lobeExponent = FMath::Lerp(6.0f, 0.0f, spread);
+    float energySum = 0.0f;
+    for (uint32 ch = 0; ch < numSpeakers; ++ch)
+    {
+        const float cosAngle = static_cast<float>(FVector::DotProduct(m_HrtfSpeakerDirections[ch], dir));
+        const float weight = FMath::Pow(FMath::Clamp(0.5f * (1.0f + cosAngle), 0.0f, 1.0f), lobeExponent);
+        sourceState.SpeakerGains[ch] = weight;
+        energySum += weight * weight;
+    }
+
+    if (energySum > KINDA_SMALL_NUMBER)
+    {
+        const float invNorm = FMath::InvSqrt(energySum);
+        for (uint32 ch = 0; ch < numSpeakers; ++ch)
+        {
+            sourceState.SpeakerGains[ch] *= invNorm;
+        }
+    }
+    else
+    {
+        const float isoGain = 1.0f / FMath::Sqrt(static_cast<float>(numSpeakers));
+        for (uint32 ch = 0; ch < numSpeakers; ++ch)
+        {
+            sourceState.SpeakerGains[ch] = isoGain;
+        }
+    }
+}
+
+void FAcousticsSpatialReverb::CleanupSteamAudio()
+{
+    m_IsInitialized = false;
+
+    for (FSteamAudioReverbSourceState& source : m_SteamAudioSources)
+    {
+        if (source.ReflectionEffect != nullptr)
+        {
+            iplReflectionEffectRelease(&source.ReflectionEffect);
+        }
+    }
+    m_SteamAudioSources.Empty();
+
+    if (m_SteamAudioContext != nullptr)
+    {
+        if (m_ReverbInBuffer.data != nullptr)
+        {
+            iplAudioBufferFree(m_SteamAudioContext, &m_ReverbInBuffer);
+            m_ReverbInBuffer = {};
+        }
+        if (m_ReverbOutBuffer.data != nullptr)
+        {
+            iplAudioBufferFree(m_SteamAudioContext, &m_ReverbOutBuffer);
+            m_ReverbOutBuffer = {};
+        }
+        iplContextRelease(&m_SteamAudioContext);
+    }
+}
+#endif
 
