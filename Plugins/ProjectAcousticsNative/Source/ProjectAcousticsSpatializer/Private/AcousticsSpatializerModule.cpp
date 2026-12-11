@@ -14,18 +14,20 @@ void FAcousticsSpatializerModule::StartupModule()
     if (m_HrtfDspDll == nullptr)
     {
         // RuntimeDependencies stages the DLL next to the game executable.
+        constexpr auto DllName = ACOUSTICS_USE_STEAM_AUDIO ? TEXT("phonon.dll") : TEXT("HrtfDsp.dll");
+        constexpr auto PluginPath = ACOUSTICS_USE_STEAM_AUDIO ? c_SteamAudioThirdPartyPath : c_HrtfDspThirdPartyPath;
         const FString LibraryPath = FPlatformProperties::RequiresCookedData()
-            ? FPaths::Combine(FPlatformProcess::BaseDir(), TEXT("HrtfDsp.dll"))
-            : FPaths::Combine(IPluginManager::Get().FindPlugin("ProjectAcoustics")->GetBaseDir(), c_HrtfDspThirdPartyPath);
+            ? FPaths::Combine(FPlatformProcess::BaseDir(), DllName)
+            : FPaths::Combine(IPluginManager::Get().FindPlugin("ProjectAcoustics")->GetBaseDir(), PluginPath);
         m_HrtfDspDll = FPlatformProcess::GetDllHandle(*LibraryPath);
         if (m_HrtfDspDll == nullptr)
         {
-            UE_LOG(LogProjectAcousticsSpatializer, Error, TEXT("HrtfDsp.dll not found!"));
+            UE_LOG(LogProjectAcousticsSpatializer, Error, TEXT("%s not found!"), DllName);
             return;
         }
     }
 #elif PLATFORM_ANDROID
-    // unnecessary to pre-load the library on Android
+    // Steam Audio (libphonon.so) is packaged and loaded via ProjectAcousticsSpatializer_APL.xml on Android
 #else
     UE_LOG(
         LogProjectAcousticsSpatializer,

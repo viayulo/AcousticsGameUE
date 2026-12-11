@@ -29,7 +29,7 @@ void FAcousticsSourceBufferListener::OnSourceReleased(const int32 InSourceId)
 void FAcousticsSourceBufferListener::OnNewBuffer(const ISourceBufferListener::FOnNewBufferParams& InParams)
 {
     // A sound can produce several voices, and some may never receive a valid acoustics query.
-    if (InParams.SampleRate != 48000 || !m_SourceEnabled.IsValidIndex(InParams.SourceId) ||
+    if (InParams.SampleRate != m_Reverb->GetSampleRate() || !m_SourceEnabled.IsValidIndex(InParams.SourceId) ||
         !m_SourceEnabled[InParams.SourceId].load(std::memory_order_acquire))
     {
         return;

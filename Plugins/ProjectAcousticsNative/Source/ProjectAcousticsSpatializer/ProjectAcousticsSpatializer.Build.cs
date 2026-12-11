@@ -44,8 +44,13 @@ public class ProjectAcousticsSpatializer : ModuleRules
         DynamicallyLoadedModuleNames.AddRange([]);
 
         var thirdPartyDir = Path.GetFullPath(Path.Combine(PluginDirectory, "Source/ThirdParty"));
-        // fix up include path that is needed for HrtfApiTypes.h
+        // fix up include path that is needed for HrtfApiTypes.h and phonon.h
         PublicIncludePaths.Add(Path.Combine(thirdPartyDir, "Include"));
+
+        // Set to true to use Steam Audio (phonon.dll / phonon.lib) instead of HrtfDsp on Windows (Win64).
+        // Android always uses Steam Audio (libphonon.so).
+        bool bUseSteamAudioOnWindows = false;
+
         // Go find the right libs to link based on target platform and config
         // Assume release to start
         string configuration = "Release";
@@ -68,17 +73,32 @@ public class ProjectAcousticsSpatializer : ModuleRules
             throw new System.Exception(string.Format("Target platform {0} is not supported", Target.Platform.ToString()));
         }
 
-        // Android is a special case for ARM ABI variants
+        bool bUseSteamAudio = (Target.Platform == UnrealTargetPlatform.Android) ||
+                              (bUseSteamAudioOnWindows && Target.Platform == UnrealTargetPlatform.Win64);
+        PublicDefinitions.Add(string.Format("ACOUSTICS_USE_STEAM_AUDIO={0}", bUseSteamAudio ? 1 : 0));
+
+        // Android uses Steam Audio (libphonon.so) instead of HrtfDsp
         if (Target.Platform == UnrealTargetPlatform.Android)
         {
             string PluginPath = Utils.MakePathRelativeTo(ModuleDirectory, Target.RelativeEnginePath);
             AdditionalPropertiesForReceipt.Add("AndroidPlugin", Path.Combine(PluginPath, "ProjectAcousticsSpatializer_APL.xml"));
 
-            hrtfDspLibName = "libHrtfDsp.so";
+            string phononLibName = "libphonon.so";
 
-            PublicAdditionalLibraries.Add(Path.Combine(thirdPartyDir, "Android", "arm64-v8a", hrtfDspLibName));
-            PublicAdditionalLibraries.Add(Path.Combine(thirdPartyDir, "Android", "armeabi-v7a", hrtfDspLibName));
-            PublicAdditionalLibraries.Add(Path.Combine(thirdPartyDir, "Android", "x86", hrtfDspLibName));
+            PublicAdditionalLibraries.Add(Path.Combine(thirdPartyDir, "Android", "arm64-v8a", phononLibName));
+            PublicAdditionalLibraries.Add(Path.Combine(thirdPartyDir, "Android", "armeabi-v7a", phononLibName));
+            PublicAdditionalLibraries.Add(Path.Combine(thirdPartyDir, "Android", "x86", phononLibName));
+            PublicAdditionalLibraries.Add(Path.Combine(thirdPartyDir, "Android", "x86_64", phononLibName));
+        }
+        else if (bUseSteamAudio)
+        {
+            string steamAudioWinDir = Path.Combine(thirdPartyDir, "Win64", "SteamAudio");
+            string phononLibName = "phonon.lib";
+            string phononDllName = "phonon.dll";
+
+            PublicAdditionalLibraries.Add(Path.Combine(steamAudioWinDir, phononLibName));
+            PublicDelayLoadDLLs.Add(phononDllName);
+            RuntimeDependencies.Add(Path.Combine("$(TargetOutputDir)", phononDllName), Path.Combine(steamAudioWinDir, phononDllName));
         }
         else
         {
