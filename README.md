@@ -4,11 +4,30 @@
 >
 > This project requires `Git LFS` to function properly. Downloading as a ZIP archive may result in missing or broken assets.
 >
-> If downloading fails due to GitHub's monthly LFS limits, please download the sample project from [Releases](https://github.com/viayulo/AcousticsGameUE/releases) or wait until next month.
+> Please download the **sample project** from [Releases](https://github.com/viayulo/AcousticsGameUE/releases).
 
 Sample project for evaluating Project Acoustics plugins in Unreal Engine 5.
 
 For additional **documentation** and **bake tools**, please refer to [ProjectAcoustics](https://github.com/viayulo/ProjectAcoustics).
+
+## Branches
+
+- **`main`**: Original Project Acoustics project with bug fixes and compile-issue fixes only.
+- **`libphonon`**: Replaces Microsoft's 4 KB-aligned `libHrtfDsp.so` on Android with Steam Audio (16 KB-aligned `libphonon.so`) across both `ProjectAcousticsSpatializer` and `ProjectAcousticsNative`, with an opt-in build toggle for Windows.
+
+<details>
+
+<summary>How to enable <code>libphonon</code> on Windows</summary>
+
+1. Update the build toggle in both `ProjectAcousticsNative.Build.cs` and `ProjectAcousticsSpatializer.Build.cs`:
+
+   ```csharp
+   bool bUseSteamAudioOnWindows = true;
+   ```
+
+2. Rebuild the project.
+
+</details>
 
 ## Plugin Installation
 
@@ -20,7 +39,7 @@ For additional **documentation** and **bake tools**, please refer to [ProjectAco
 > [!NOTE]
 >
 > The latest release is not guaranteed to be compatible with older engine versions.
-> 
+>
 > If you are using an earlier engine version, you may need to modify the source code to resolve compatibility issues, or consider using a previous release that matches your engine version.
 
 ## Known Issues & Fixes
