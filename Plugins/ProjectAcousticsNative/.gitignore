@@ -1,13 +1,15 @@
-Binaries/*
-Intermediate/*
+/Binaries/
+/Intermediate/
 
 Config/*
 !Config/FilterPlugin.ini
 
 !Content/
 !Content/**
-
 !Source/ThirdParty/
 !Source/ThirdParty/**
 
 __pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
