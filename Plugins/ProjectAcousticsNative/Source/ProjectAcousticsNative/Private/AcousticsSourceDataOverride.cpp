@@ -65,7 +65,7 @@ void FAcousticsSourceDataOverride::Initialize(const FAudioPluginInitializationPa
             return;
         }
 
-        m_SpatialReverb = MakeUnique<FAcousticsSpatialReverb>();
+        m_SpatialReverb = MakeShared<FAcousticsSpatialReverb>();
 
         if (!m_SpatialReverb.IsValid() || !m_SpatialReverb->Initialize(
                 InitializationParams, settings->SpatialReverbQuality))
@@ -86,8 +86,8 @@ void FAcousticsSourceDataOverride::Initialize(const FAudioPluginInitializationPa
             return;
         }
 
-        // Preallocate for all the SourceBufferListeners we will need
-        m_SourceBufferListeners.SetNum(InitializationParams.NumSources);
+        m_SourceBufferListener = MakeShared<FAcousticsSourceBufferListener>(
+            m_SpatialReverb.ToSharedRef(), InitializationParams.NumSources);
 
         m_IsSpatialReverbInitialized = true;
     }
@@ -175,8 +175,7 @@ void FAcousticsSourceDataOverride::OnInitSource(
 
     if (IsSpatialReverbInitialized())
     {
-        // Enable what we need for spatial reverb
-        m_SourceBufferListeners[SourceId] = MakeShared<FAcousticsSourceBufferListener, ESPMode::ThreadSafe>(this);
+        m_SourceBufferListener->SetSourceEnabled(SourceId, false);
         m_SpatialReverb->OnInitSource(SourceId, AudioComponentUserId, InSettings);
     }
 
@@ -202,7 +201,8 @@ void FAcousticsSourceDataOverride::OnReleaseSource(const uint32 SourceId)
 
     if (IsSpatialReverbInitialized())
     {
-        m_SpatialReverb->OnReleaseSource(SourceId);
+        // The mixer clears its input buffer in OnSourceReleased, before rendering a reused voice.
+        m_SourceBufferListener->SetSourceEnabled(SourceId, false);
     }
 
     m_Acoustics->UnregisterSourceObject(SourceId);
@@ -365,6 +365,11 @@ void FAcousticsSourceDataOverride::GetSourceDataOverrides(
     m_Acoustics->UpdateSourceDebugInfo(SourceId, showAcousticParameters, SourceName, false);
 #endif
 
+    if (IsSpatialReverbInitialized() && (!acousticQuerySuccess || !enableReverb))
+    {
+        m_SourceBufferListener->SetSourceEnabled(SourceId, false);
+    }
+
     if (!acousticQuerySuccess)
     {
         return;
@@ -480,13 +485,9 @@ void FAcousticsSourceDataOverride::OnAllSourcesProcessed()
 }
 #endif
 
-void FAcousticsSourceDataOverride::SaveNewInputBuffer(const ISourceBufferListener::FOnNewBufferParams& InParams)
+FSharedISourceBufferListenerPtr FAcousticsSourceDataOverride::GetSourceBufferListener() const
 {
-    if (IsSpatialReverbInitialized())
-    {
-       m_SpatialReverb->SaveInputBuffer(
-            InParams.SourceId, InParams.AudioData, InParams.NumSamples, InParams.NumChannels);
-    }
+    return m_SourceBufferListener;
 }
 
 void FAcousticsSourceDataOverride::GetSpatialReverbOutputChannelDirections(
@@ -544,8 +545,10 @@ void FAcousticsSourceDataOverride::ProcessReverb(
 
     if (IsSpatialReverbInitialized())
     {
-        // Need to register the SourceBufferListener each time on the source
-        InOutWaveInstance->SourceBufferListener = m_SourceBufferListeners[SourceId];
+#if WITH_EDITOR || UE_VERSION_OLDER_THAN(5, 6, 0)
+        // Only these builds refresh the voice listener after initialization.
+        InOutWaveInstance->SourceBufferListener = m_SourceBufferListener;
+#endif
 
         // Use Triton acoustic parameters to fill in necessary fields for spatial reverb in HrtfEngine
         HrtfAcousticParameters params = {0};
@@ -570,6 +573,7 @@ void FAcousticsSourceDataOverride::ProcessReverb(
                 VectorF(transformedDirection.X, transformedDirection.Y, transformedDirection.Z);
         }
         m_SpatialReverb->SetHrtfParametersForSource(SourceId, &params);
+        m_SourceBufferListener->SetSourceEnabled(SourceId, true);
     }
     // For rendering the stereo reverb with our bank of convolution reverbs
     else if (m_ReverbType == EAcousticsReverbType::StereoConvolution && m_IsStereoReverbInitialized)

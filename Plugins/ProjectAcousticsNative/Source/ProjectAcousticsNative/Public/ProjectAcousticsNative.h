@@ -6,6 +6,8 @@
 #include "Modules/ModuleManager.h"
 #include "AcousticsSourceDataOverrideSourceSettings.h"
 
+class FAcousticsSourceDataOverride;
+
 // For creating our custom source data override plugin
 class FSourceDataOverridePluginFactory : public IAudioSourceDataOverrideFactory
 {
@@ -34,7 +36,8 @@ public:
 
     // Register an audio device for the Acoustics SDO plugin
     // Performs any per-device logic
-    void RegisterAudioDevice(FAudioDevice* AudioDeviceHandle);
+    void RegisterAudioDevice(FAudioDevice* AudioDeviceHandle, TSharedRef<FAcousticsSourceDataOverride> SourceDataOverride);
+    TSharedPtr<FAcousticsSourceDataOverride> GetSourceDataOverride(FAudioDevice* AudioDeviceHandle) const;
 
     // Unregisters given audio device for the Acoustics SDO plugin
     void UnregisterAudioDevice(FAudioDevice* AudioDeviceHandle);
@@ -45,8 +48,8 @@ public:
 private:
     void* m_HrtfDspDll = nullptr;
 
-    // List of registered audio devices.
-    TArray<FAudioDevice*> RegisteredAudioDevices;
+    // The audio device owns its plugin. Only look it up during subsystem initialization.
+    TMap<FAudioDevice*, TWeakPtr<FAcousticsSourceDataOverride>> RegisteredAudioDevices;
 
     // Factories
     FSourceDataOverridePluginFactory SourceDataOverridePluginFactory;

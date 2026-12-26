@@ -3,15 +3,17 @@
 
 #pragma once
 
-#include "IAudioExtensionPlugin.h"
-#include "AcousticsSourceDataOverride.h"
-#include "AcousticsSpatialReverb.h"
+#include "Audio.h"
+#include <atomic>
 
-// Saves input buffers for the Project Acoustics Source Data Override plugin
-class FAcousticsSourceBufferListener : public ISourceBufferListener
+class FAcousticsSpatialReverb;
+
+// One listener per device. The mixer supplies the voice ID with each buffer.
+class FAcousticsSourceBufferListener final : public ISourceBufferListener
 {
 public:
-    FAcousticsSourceBufferListener(FAcousticsSourceDataOverride* ptr);
+    FAcousticsSourceBufferListener(TSharedRef<FAcousticsSpatialReverb> Reverb, int32 NumSources);
+    void SetSourceEnabled(uint32 SourceId, bool bEnabled);
 
 private:
     //~ Begin ISourceBufferListener
@@ -19,5 +21,8 @@ private:
     void OnSourceReleased(const int32 SourceId) override;
     //~ End ISourceBufferListener
 
-    class FAcousticsSourceDataOverride* m_SourceDataOverridePtr;
+    TSharedRef<FAcousticsSpatialReverb> m_Reverb;
+
+    // Written by the audio thread and read by mixer workers. Never resized during playback.
+    TArray<std::atomic<bool>> m_SourceEnabled;
 };

@@ -29,7 +29,7 @@ public:
 #endif
 
     // Spatial reverb accessors
-    void SaveNewInputBuffer(const ISourceBufferListener::FOnNewBufferParams& InParams);
+    FSharedISourceBufferListenerPtr GetSourceBufferListener() const;
     void GetSpatialReverbOutputChannelDirections(TArray<FVector>& directions, uint32* numOutputChannels);
     void CopySpatialReverbOutputBuffer(const uint32 outputChannelIndex, float* outputBuffer);
     EAcousticsReverbType GetReverbType()
@@ -87,8 +87,6 @@ private:
     // Which type of reverb we're using
     EAcousticsReverbType m_ReverbType = c_DefaultAcousticsReverbType;
 
-    TUniquePtr<FAcousticsSpatialReverb> m_SpatialReverb;
-
-    // Source buffer listeners allow us to get audio buffers for our sound sources
-    TArray<FSharedISourceBufferListenerPtr> m_SourceBufferListeners;
+    TSharedPtr<FAcousticsSpatialReverb> m_SpatialReverb;
+    TSharedPtr<class FAcousticsSourceBufferListener> m_SourceBufferListener;
 };

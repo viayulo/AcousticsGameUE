@@ -20,14 +20,11 @@ void FAcousticsSpatializerModule::StartupModule()
 #if PLATFORM_WINDOWS
     if (m_HrtfDspDll == nullptr)
     {
-        // Get the base directory of this plugin
-        FString BaseDir = IPluginManager::Get().FindPlugin("ProjectAcoustics")->GetBaseDir();
-        // Add on the relative location of the third party dll and load it
-        FString LibraryPath;
-
-        LibraryPath = FPaths::Combine(*BaseDir, c_HrtfDspThirdPartyPath);
-
-        m_HrtfDspDll = !LibraryPath.IsEmpty() ? FPlatformProcess::GetDllHandle(*LibraryPath) : nullptr;
+        // RuntimeDependencies stages the DLL next to the game executable.
+        const FString LibraryPath = FPlatformProperties::RequiresCookedData()
+            ? FPaths::Combine(FPlatformProcess::BaseDir(), TEXT("HrtfDsp.dll"))
+            : FPaths::Combine(IPluginManager::Get().FindPlugin("ProjectAcoustics")->GetBaseDir(), c_HrtfDspThirdPartyPath);
+        m_HrtfDspDll = FPlatformProcess::GetDllHandle(*LibraryPath);
         if (m_HrtfDspDll == nullptr)
         {
             UE_LOG(LogProjectAcousticsSpatializer, Error, TEXT("HrtfDsp.dll not found!"));

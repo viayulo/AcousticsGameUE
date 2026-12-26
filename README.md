@@ -46,21 +46,13 @@ For additional **documentation** and **bake tools**, please refer to [ProjectAco
 
 <details>
 
-<summary>The <code>Spatial Reverb</code> does not work in non-editor builds.</summary>
+<summary>Spatial Reverb is silent in non-editor builds (fixed in the plugin).</summary>
 
 >**Affected Engine Versions:** 5.6 or later
 >
->**Resolution (Requires Engine Source Build):**
+>**Rebuild the updated Project Acoustics plugin for your game target and repackage the game.** No engine source changes are required.
 >
->In `Engine/Source/Runtime/AudioMixer/Private/AudioMixerSource.cpp`, remove the `#if WITH_EDITOR` (and corresponding `#endif // WITH_EDITOR`) lines shown below:
->
->```cpp
->#if WITH_EDITOR // <--- REMOVE
->	// The following can spam to the command queue. But is mostly here so that the editor live edits are immedately heard
->	// For anything less than editor this is perf waste, so predicate this only to be run in editor.
->	MixerSourceVoice->SetSourceBufferListener(WaveInstance->SourceBufferListener, WaveInstance->bShouldSourceBufferListenerZeroBuffer);
->#endif // WITH_EDITOR // <--- REMOVE
->```
+>UE 5.6 and later copy the source buffer listener when the mixer creates a voice. Only the editor refreshes it during playback. The plugin now attaches its listener in `NotifyActiveSoundCreated`, before voice initialization, and sends audio to Spatial Reverb once the source has valid acoustic parameters.
 
 </details>
 
