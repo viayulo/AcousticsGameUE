@@ -18,7 +18,7 @@ import shutil
 import threading
 from subprocess import call
 
-search_path = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..\..\Source\ThirdParty\Win64\Release"))
+search_path = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), r"..\..\Source\ThirdParty\Win64\Release"))
 sys.path.append(search_path)
 
 # Make sure clr is available
@@ -26,7 +26,7 @@ try:
     import clr
 except ImportError:
     # clr not available. Go get it
-    dialogText = "Project Acoustics is performing first run setup for required python dependencies. This may take a minute."
+    dialogText = unreal.NSLOCTEXT("ProjectAcousticsAzure", "FirstRun", "Project Acoustics is performing first run setup for required python dependencies. This may take a minute.")
     with unreal.ScopedSlowTask(4, dialogText) as slow_task:
         slow_task.make_dialog(True)
         pythonDir = os.__file__ + "/../.."
@@ -711,33 +711,33 @@ class AcousticsPythonBridgeImplmentation(unreal.AcousticsPythonBridge):
             # Submit for processing
             self.active_job_info.submit_pending = True
             self.current_status.succeeded = True
-            self.current_status.message = ''
+            self.current_status.message = unreal.Text()
             AcousticsPythonBridgeImplmentation.submit_monitor = CloudProcessor.SubmitForAnalysisOnThreadPool(pool_config, job_config)
         except Exception as e:
             unreal.log_error(e.Message)
             unreal.log_error(e.Source)
             self.current_status.succeeded = False
-            self.current_status.message = 'Job submission failed, please see Output Log for more details and check your Azure account credentials'
+            self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "SubmitFailed", "Job submission failed, please see Output Log for more details and check your Azure account credentials")
             self.reset_active_job_info()
         except:
             unreal.log_error("Job submission failed")
             unreal.log_error(sys.exc_info()[0])
             self.reset_active_job_info()
             self.current_status.succeeded = False
-            self.current_status.message = 'Job submission failed, please see Output Log for more details and check your Azure account credentials'
+            self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "SubmitFailed", "Job submission failed, please see Output Log for more details and check your Azure account credentials")
 
 
     @unreal.ufunction(override=True)
     def cancel_job(self):
         try:
             self.current_status.succeeded = True
-            self.current_status.message = ''
+            self.current_status.message = unreal.Text()
             CloudProcessor.DeleteJobAsync(self.active_job_info.job_id).Wait()
         except Exception as error:
             unreal.log_error("Job deletion failed, job may be already deleted.")
             unreal.log_error(error)
             self.current_status.succeeded = False
-            self.current_status.message = 'Job cancellation failed, please see Output Log for more details and check your Azure account credentials'
+            self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "CancelFailed", "Job cancellation failed, please see Output Log for more details and check your Azure account credentials")
         finally:
             self.reset_active_job_info()
 
@@ -749,11 +749,11 @@ class AcousticsPythonBridgeImplmentation(unreal.AcousticsPythonBridge):
             if (AcousticsPythonBridgeImplmentation.submit_monitor.Status == ThreadPoolOperationStatus.InProgress):
                 self.active_job_info.submit_pending = True
                 self.current_status.succeeded = True
-                self.current_status.message = 'Job submission in progress'
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Submitting", "Job submission in progress")
             # If submit failed, clear the monitor and set failure status
             elif (AcousticsPythonBridgeImplmentation.submit_monitor.Status == ThreadPoolOperationStatus.Failed):
                 self.current_status.succeeded = False
-                self.current_status.message = 'Job submission failed, see Output Log for more details'
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "SubmissionError", "Job submission failed, see Output Log for more details")
                 unreal.log_error(self.submit_monitor.Result)
                 AcousticsPythonBridgeImplmentation.submit_monitor = None
                 self.reset_active_job_info()
@@ -766,7 +766,7 @@ class AcousticsPythonBridgeImplmentation(unreal.AcousticsPythonBridge):
                 self.active_job_info.submit_pending = False
                 AcousticsPythonBridgeImplmentation.submit_monitor = None
                 self.current_status.succeeded = True
-                self.current_status.message = 'Job submission succeeded'
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Submitted", "Job submission succeeded")
             # Return true to inform submission monitoring is active
             return True
         else:
@@ -782,18 +782,18 @@ class AcousticsPythonBridgeImplmentation(unreal.AcousticsPythonBridge):
             # Ace download is in progress
             if (AcousticsPythonBridgeImplmentation.download_ace_monitor.Status == ThreadPoolOperationStatus.InProgress):
                 self.current_status.succeeded = True
-                self.current_status.message = 'Downloading results'
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Downloading", "Downloading results")
             # Ace download failed, clear the monitor and set failure status
             elif (AcousticsPythonBridgeImplmentation.download_ace_monitor.Status == ThreadPoolOperationStatus.Failed):
                 AcousticsPythonBridgeImplmentation.download_ace_monitor = None
                 self.current_status.succeeded = False
-                self.current_status.message = 'Failed to download results, please ensure your Azure credentials are valid'
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "DownloadError", "Failed to download results, please ensure your Azure credentials are valid")
                 unreal.log_error(self.download_ace_monitor.Result)
             # Succeeded, save config and stop monitoring
             else:
                 AcousticsPythonBridgeImplmentation.download_ace_monitor = None
                 self.current_status.succeeded = True
-                self.current_status.message = "Downloaded results - " + self.get_active_job_ace_filename()
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Downloaded", "Downloaded results - {0}").format(self.get_active_job_ace_filename())
 
                 # Cleanup the job and storage. Download the log files before storage is deleted
                 log_path = os.path.join(self.project_config.log_dir,  self.active_job_info.job_id_prefix)
@@ -822,25 +822,25 @@ class AcousticsPythonBridgeImplmentation(unreal.AcousticsPythonBridge):
                 job_id = self.active_job_info.job_id
                 job_info = CloudProcessor.GetJobInformation(job_id)
                 self.current_status.succeeded = True
-                self.current_status.message = ''
+                self.current_status.message = unreal.Text()
 
                 # Job is being processed
                 if (job_info.Status == JobStatus.InProgress):
                     total = job_info.Tasks.Active + job_info.Tasks.Completed + job_info.Tasks.Running;
-                    self.current_status.message = "Running: {0}/{1} tasks complete.".format(job_info.Tasks.Completed, total)
+                    self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Running", "Running: {0}/{1} tasks complete.").format(job_info.Tasks.Completed, total)
                     # Inform about failed tasks
                     if (job_info.Tasks.Failed > 0):
-                        self.current_status.message = self.current_status.message + "{0} tasks failed.".format(job_info.Tasks.Failed)
+                        self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Failures", "{0} {1} tasks failed.").format(self.current_status.message, job_info.Tasks.Failed)
 
                 # Job hasn't started yet...
                 elif (job_info.Status == JobStatus.Pending):
-                    self.current_status.message = 'Initializing compute pool nodes...'
+                    self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Initializing", "Initializing compute pool nodes...")
 
                 # Job has finished
                 else:
-                    self.current_status.message = "Waiting for job completion..."
+                    self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Waiting", "Waiting for job completion...")
                     if (job_info.Status == JobStatus.Completed):
-                        self.current_status.message = "Completed"
+                        self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Completed", "Completed")
                         try:
                             # Download results for the active job
                             if (not self.check_for_download_ace_status()): 
@@ -855,22 +855,22 @@ class AcousticsPythonBridgeImplmentation(unreal.AcousticsPythonBridge):
 
                                 final_ace_path = self.get_active_job_ace_filepath()
                                 AcousticsPythonBridgeImplmentation.download_ace_monitor = CloudProcessor.DownloadAceFileOnThreadPool(job_id, final_ace_path)
-                                self.current_status.message = "Downloading results"
+                                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "Downloading", "Downloading results")
 
                         except Exception as error:
                             self.current_status.succeeded = False
-                            self.current_status.message = 'Failed to download the results, please see Output Log for more details and check your Azure account credentials'
+                            self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "DownloadFailed", "Failed to download the results, please see Output Log for more details and check your Azure account credentials")
                             unreal.log_error(error)
                 return
             except Exception as error:
                 unreal.log_error(error)
                 self.current_status.succeeded = False
-                self.current_status.message = 'Failed to query job status, please see Output Log for more details and check your Azure account credentials'
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "QueryFailed", "Failed to query job status, please see Output Log for more details and check your Azure account credentials")
                 return
             except:
                 unreal.log_error(sys.exc_info()[0])
                 self.current_status.succeeded = False
-                self.current_status.message = 'Failed to query job status, please see Output Log for more details and check your Azure account credentials'
+                self.current_status.message = unreal.NSLOCTEXT("ProjectAcousticsAzure", "QueryFailed", "Failed to query job status, please see Output Log for more details and check your Azure account credentials")
                 return
             finally:
                 AcousticsPythonBridgeImplmentation.lock.release()

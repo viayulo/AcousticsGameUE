@@ -75,9 +75,11 @@ void UAcousticsPythonBridge::create_ace_asset(FString acePath)
 
 void UAcousticsPythonBridge::show_readonly_ace_dialog()
 {
-    auto message = FString(TEXT("Please provide write access to  " + AcousticsSharedState::GetAceFilepath()));
+    const FText message = FText::Format(
+        NSLOCTEXT("ProjectAcoustics", "WriteAccessRequired", "Please provide write access to {0}"),
+        FText::FromString(AcousticsSharedState::GetAceFilepath()));
     while (AcousticsSharedState::IsAceFileReadOnly())
     {
-        FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(message));
+        FMessageDialog::Open(EAppMsgType::Ok, message);
     }
 }

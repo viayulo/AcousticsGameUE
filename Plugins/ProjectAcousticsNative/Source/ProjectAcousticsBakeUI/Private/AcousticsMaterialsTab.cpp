@@ -56,10 +56,11 @@ void SAcousticsMaterialsTab::Construct(const FArguments& InArgs)
     UpdateUEMaterials();
     PublishMaterialLibrary();
 
-    auto helpTextTitle = TEXT("Step Two");
-    auto helpText = TEXT("Assign acoustic properties to each scene material using the dropdown."
-                         "Different materials can have a dramatic effect on the results of the bake. "
-                         "Choose \"Custom\" to set the absorption coefficient directly.");
+    const FText helpTextTitle = LOCTEXT("MaterialsHelpTitle", "Step Two");
+    const FText helpText = LOCTEXT("MaterialsHelp",
+        "Assign acoustic properties to each scene material using the dropdown. "
+        "Different materials can have a dramatic effect on the results of the bake. "
+        "Choose \"Custom\" to set the absorption coefficient directly.");
 
     // clang-format off
     ChildSlot

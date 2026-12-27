@@ -69,7 +69,7 @@ void SAcousticsAzureCredentialsPanel::Construct(const FArguments& InArgs)
                 SNew(SButton)
                 .HAlign(HAlign_Center)
                 .VAlign(VAlign_Center)
-                .Text(FText::FromString(TEXT("Launch Azure Portal")))
+                .Text(LOCTEXT("LaunchAzurePortal", "Launch Azure Portal"))
                 .OnClicked(this, &SAcousticsAzureCredentialsPanel::OnAzurePortalButton)
             ]
         ]

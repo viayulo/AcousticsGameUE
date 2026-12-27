@@ -46,9 +46,9 @@ private:
 
     FAcousticsEdMode* m_AcousticsEditMode;
     SAcousticsEdit* m_Owner;
-    FString m_NumSelected;
-    FString m_NumNav;
-    FString m_NumGeo;
+    FText m_NumSelected;
+    FText m_NumNav;
+    FText m_NumGeo;
 
 private:
     // Static const string for the section name in config file

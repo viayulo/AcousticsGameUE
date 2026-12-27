@@ -58,10 +58,10 @@ public:
     // bool IsAcousticsEditorEnabled() const;
 
     /** Sets the current error text */
-    void SetError(FString errorText);
+    void SetError(const FText& errorText);
 
     /** Helper to get help text panel for the tabs */
-    static TSharedRef<SWidget> MakeHelpTextWidget(const FString& title, const FString& text);
+    static TSharedRef<SWidget> MakeHelpTextWidget(const FText& title, const FText& text);
 
     AcousticsActiveTab GetActiveTab() const
     {

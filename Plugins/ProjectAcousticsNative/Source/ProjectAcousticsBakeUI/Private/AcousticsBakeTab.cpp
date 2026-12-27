@@ -41,7 +41,7 @@ void SAcousticsBakeTab::Construct(const FArguments& InArgs, SAcousticsEdit* owne
         ChildSlot
             [
                 SNew(STextBlock)
-                .Text(FText::FromString(TEXT("Python is required for Project Acoustics baking.\nPlease enable the Python plugin.")))
+                .Text(NSLOCTEXT("ProjectAcoustics", "PythonRequired", "Python is required for Project Acoustics baking.\nPlease enable the Python plugin."))
             ];
         // clang-format on
         return;
@@ -49,12 +49,13 @@ void SAcousticsBakeTab::Construct(const FArguments& InArgs, SAcousticsEdit* owne
 
     m_OwnerEdit = ownerEdit;
 
-    const FString helpTextTitle = TEXT("Step Four");
-    const FString helpText = TEXT("After completing the previous steps, submit the job for baking in the cloud. "
+    const FText helpTextTitle = LOCTEXT("BakeHelpTitle", "Step Four");
+    const FText helpText = LOCTEXT("BakeHelp",
+        "After completing the previous steps, submit the job for baking in the cloud. "
         "Make sure you have created your Azure Batch and Storage accounts.");
 
-    const FString localBakeTextTitle = TEXT("Local Bake");
-    const FString localBakeText = TEXT("As an alternative to acoustics baking on Azure, perform bakes on your local PC.\nNote: AVX instruction set support might be required.");
+    const FText localBakeTextTitle = LOCTEXT("LocalBakeTitle", "Local Bake");
+    const FText localBakeText = LOCTEXT("LocalBakeHelp", "As an alternative to acoustics baking on Azure, perform bakes on your local PC.\nNote: AVX instruction set support might be required.");
 
     // clang-format off
     ChildSlot
@@ -139,7 +140,7 @@ void SAcousticsBakeTab::Construct(const FArguments& InArgs, SAcousticsEdit* owne
             [
                 SNew(SExpandableArea)
                 .InitiallyCollapsed(false)
-                .AreaTitle(FText::FromString(localBakeTextTitle))
+                .AreaTitle(localBakeTextTitle)
                 .BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.2f))
                 .AreaTitleFont(STYLER::GetFontStyle(TEXT("DetailsView.CategoryFontStyle")))
                 .BodyContent()
@@ -158,7 +159,7 @@ void SAcousticsBakeTab::Construct(const FArguments& InArgs, SAcousticsEdit* owne
                                 .Font(STYLER::GetFontStyle(TEXT("PropertyWindow.NormalFont")))
                                 .AutoWrapText(true)
                                 .Margin(FAcousticsEditSharedProperties::StandardTextMargin)
-                                .Text(FText::FromString(localBakeText))
+                                .Text(localBakeText)
                             ]
                         ]
                     ]
@@ -181,9 +182,9 @@ void SAcousticsBakeTab::Construct(const FArguments& InArgs, SAcousticsEdit* owne
                                 .IsEnabled(this, &SAcousticsBakeTab::ShouldEnableLocalBakeButton)
                                 .HAlign(HAlign_Center)
                                 .VAlign(VAlign_Center)
-                                .Text(FText::FromString(TEXT("Prepare Local Bake")))
+                                .Text(LOCTEXT("PrepareLocalBake", "Prepare Local Bake"))
                                 .OnClicked(this, &SAcousticsBakeTab::OnLocalBakeButton)
-                                .ToolTipText(FText::FromString(TEXT("Generate package for local bake")))
+                                .ToolTipText(LOCTEXT("PrepareLocalBakeTooltip", "Generate package for local bake"))
                             ]
                         ]
 
@@ -197,9 +198,9 @@ void SAcousticsBakeTab::Construct(const FArguments& InArgs, SAcousticsEdit* owne
                                 SNew(SButton)
                                 .HAlign(HAlign_Center)
                                 .VAlign(VAlign_Center)
-                                .Text(FText::FromString(TEXT("Download Local Bake Tools")))
+                                .Text(LOCTEXT("DownloadBakeTools", "Download Local Bake Tools"))
                                 .OnClicked(this, &SAcousticsBakeTab::OnDownloadLocalBakeToolsButton)
-                                .ToolTipText(FText::FromString(TEXT("Navigate to download page for the local bake tools")))
+                                .ToolTipText(LOCTEXT("DownloadBakeToolsTooltip", "Navigate to download page for the local bake tools"))
                             ]
                         ]
                     ]
@@ -261,11 +262,11 @@ FText SAcousticsBakeTab::GetSubmitCancelText() const
 
     if (info.job_id.IsEmpty())
     {
-        return FText::FromString(TEXT("Submit Azure Bake"));
+        return LOCTEXT("SubmitAzureBake", "Submit Azure Bake");
     }
     else
     {
-        return FText::FromString(TEXT("Cancel"));
+        return LOCTEXT("Cancel", "Cancel");
     }
 }
 
@@ -275,11 +276,11 @@ FText SAcousticsBakeTab::GetSubmitCancelTooltipText() const
 
     if (info.job_id.IsEmpty())
     {
-        return FText::FromString(TEXT("Submit to Azure Batch for processing"));
+        return LOCTEXT("SubmitAzureBakeTooltip", "Submit to Azure Batch for processing");
     }
     else
     {
-        return FText::FromString(TEXT("Cancel currently active Azure Batch processing"));
+        return LOCTEXT("CancelTooltip", "Cancel currently active Azure Batch processing");
     }
 }
 
@@ -292,7 +293,7 @@ FReply SAcousticsBakeTab::OnLocalBakeButton()
         FString localBakePackageDir;
         desktopPlatform->OpenDirectoryDialog(
             FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr),
-            TEXT("Select a directory for local bake package"),
+            LOCTEXT("LocalBakeDirectory", "Select a directory for local bake package").ToString(),
             AcousticsSharedState::GetProjectConfiguration().content_dir,
             localBakePackageDir);
 
@@ -311,24 +312,26 @@ FReply SAcousticsBakeTab::OnLocalBakeButton()
 
         // Generate readme.txt file explaining how to perform local bakes
         FString readmeFilePath = FPaths::Combine(localBakePackageDir, TEXT("readme.txt"));
-        FString readmeFileContents = FString::Printf(TEXT("Baking acoustics on a local PC is an option that many customers utilize when "
+        const FText readmeFileContents = FText::Format(LOCTEXT("LocalBakeInstructions",
+            "Baking acoustics on a local PC is an option that many customers utilize when "
             "scene sizes are small and getting familiar with the technology is the goal. As scene sizes increase, using a service like "
             "Azure Batch will reduce the time it takes to complete a bake.\n\n"
             "After creating a local bake directory via the \"Prepare Local Bake\" button, select the \"Download Local Bake Tools\" button to "
             "download the bake tools package and place the tools in the chosen local bake directory.\n\n"
-            "Once the tools and the configuration files (%s) are co-located in the local bake directory, execute the \"RunLocalBake.bat\" script "
+            "Once the tools and the configuration files ({0}) are co-located in the local bake directory, execute the \"RunLocalBake.bat\" script "
             "to start a bake that will run serially on your local PC producing a new working directory matching the starting timestamp of "
             "the bake. To import the .ace file into your project, use the Content Browser to navigate to the Content\\Acoustics folder and "
             "either drag and drop your .ace file into the folder -or- select the \"Import\" button and find the .ace file you "
             "would like to import into the project. Once the import is complete, you can then set the Acoustics Data property of the "
             "AcousticsSpace actor to new .ace file. Consult the documentation on https://github.com/viayulo/ProjectAcoustics/blob/main/Archive/README.md for more documentation about "
             "importing ACE files into a project.\n"),
-            *FPaths::GetCleanFilename(configPath));
-        FFileHelper::SaveStringToFile(readmeFileContents, *readmeFilePath);
+            FText::FromString(FPaths::GetCleanFilename(configPath)));
+        FFileHelper::SaveStringToFile(readmeFileContents.ToString(), *readmeFilePath, FFileHelper::EEncodingOptions::ForceUTF8);
 
         // Notify the user in console
-        FString directoryMsg = FString::Printf(TEXT("Local bake package prepared in directory: %s"), *localBakePackageDir);
-        UE_LOG(LogAcoustics, Display, TEXT("%s"), *directoryMsg);
+        const FText directoryMsg = FText::Format(
+            LOCTEXT("LocalBakePrepared", "Local bake package prepared in directory: {0}"), FText::FromString(localBakePackageDir));
+        UE_LOG(LogAcoustics, Display, TEXT("%s"), *directoryMsg.ToString());
         UE_LOG(LogAcoustics, Display, TEXT("LOCAL BAKE INSTRUCTIONS"));
         UE_LOG(LogAcoustics, Display, TEXT("======================="));
         UE_LOG(LogAcoustics, Display, TEXT("Executing the \"RunLocalBake.bat\" script will execute a bake process that runs serially on your local PC."));
@@ -339,7 +342,7 @@ FReply SAcousticsBakeTab::OnLocalBakeButton()
         UE_LOG(LogAcoustics, Display, TEXT("AcousticsSpace actor to new .ace file."));
 
         // Notify the user with notification
-        FNotificationInfo Info(FText::Format(LOCTEXT("Local bake package prepared", "{0}"), FText::FromString(directoryMsg)));
+        FNotificationInfo Info(directoryMsg);
         Info.ExpireDuration = 8.0f;
         FSlateNotificationManager::Get().AddNotification(Info);
 
@@ -389,8 +392,9 @@ FReply SAcousticsBakeTab::OnSubmitCancelButton()
 
         if (AcousticsSharedState::IsAceFileReadOnly())
         {
-            auto message = FString(TEXT("Please provide write access to  " + AcousticsSharedState::GetAceFilepath()));
-            FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(message));
+            FMessageDialog::Open(EAppMsgType::Ok, FText::Format(
+                NSLOCTEXT("ProjectAcoustics", "WriteAccessRequired", "Please provide write access to {0}"),
+                FText::FromString(AceFilePath)));
             return FReply::Handled();
         }
         else
@@ -398,10 +402,9 @@ FReply SAcousticsBakeTab::OnSubmitCancelButton()
             auto consent = EAppReturnType::Ok;
             if (FPaths::FileExists(AcousticsSharedState::GetAceFilepath()))
             {
-                auto message = FString(TEXT(
-                    "Current results file " + AcousticsSharedState::GetAceFilepath() +
-                    " will be replaced when simulation completes. Continue?"));
-                consent = FMessageDialog::Open(EAppMsgType::OkCancel, FText::FromString(message));
+                consent = FMessageDialog::Open(EAppMsgType::OkCancel, FText::Format(
+                    LOCTEXT("ReplaceResults", "Current results file {0} will be replaced when simulation completes. Continue?"),
+                    FText::FromString(AceFilePath)));
             }
 
             if (consent == EAppReturnType::Ok)
@@ -435,7 +438,7 @@ FText SAcousticsBakeTab::GetProbeCountText() const
     if (AcousticsSharedState::IsPrebakeActive())
     {
         auto config = AcousticsSharedState::GetSimulationConfiguration();
-        message = FText::FromString(FString::Printf(TEXT("Probe Count: %s"), *LexToString(config->GetProbeCount())));
+        message = FText::Format(LOCTEXT("ProbeCount", "Probe Count: {0}"), config->GetProbeCount());
     }
     return message;
 }
@@ -444,26 +447,24 @@ FText SAcousticsBakeTab::GetCurrentStatus() const
 {
     const auto& info = AcousticsSharedState::GetActiveJobInfo();
 
-    FString jobInfo;
-    FString header = TEXT("Status: ");
+    FText jobInfo;
     if (info.job_id.IsEmpty() && info.submit_pending == false)
     {
-        m_Status = TEXT("");
+        m_Status = FText::GetEmpty();
         // Inform user about the Bake button state
         if (ShouldEnableSubmitCancel())
         {
-            m_Status = TEXT("Ready for processing\n");
+            m_Status = LOCTEXT("Ready", "Ready for processing");
         }
         else
         {
             if (HaveValidSimulationConfig() == false)
             {
-                m_Status = TEXT(
-                    "Please generate a simulation configuration using the Probes tab to enable acoustics baking\n");
+                m_Status = LOCTEXT("ConfigRequired", "Please generate a simulation configuration using the Probes tab to enable acoustics baking");
             }
             else if (HaveValidAzureCredentials() == false)
             {
-                m_Status = TEXT("Please provide Azure account credentials to enable acoustics baking\n");
+                m_Status = LOCTEXT("CredentialsRequired", "Please provide Azure account credentials to enable acoustics baking");
             }
         }
 
@@ -471,7 +472,8 @@ FText SAcousticsBakeTab::GetCurrentStatus() const
         auto aceFile = AcousticsSharedState::GetAceFilepath();
         if (FPaths::FileExists(aceFile))
         {
-            m_Status = m_Status + TEXT("\nFound existing simulation results in ") + aceFile + "\n";
+            m_Status = FText::Format(LOCTEXT("ExistingResults", "{0}\n\nFound existing simulation results in {1}"),
+                m_Status, FText::FromString(aceFile));
 
             // Track the total time taken for a bake.
             if (AcousticsSharedState::BakeStartTime.GetTicks() != 0)
@@ -501,11 +503,12 @@ FText SAcousticsBakeTab::GetCurrentStatus() const
                 }
                 if (AcousticsSharedState::BakeEndTime.GetTicks() != 0)
                 {
-                    m_Status.Append(FString::Printf(
-                        TEXT("Started: %s\nEnded: %s\nTotal Duration: %s\n"),
-                        *AcousticsSharedState::BakeStartTime.ToString(),
-                        *AcousticsSharedState::BakeEndTime.ToString(),
-                        *(AcousticsSharedState::BakeEndTime - AcousticsSharedState::BakeStartTime).ToString()));
+                    m_Status = FText::Format(
+                        LOCTEXT("BakeDuration", "{0}\nStarted: {1}\nEnded: {2}\nTotal Duration: {3}"),
+                        m_Status,
+                        FText::AsDateTime(AcousticsSharedState::BakeStartTime, EDateTimeStyle::Default, EDateTimeStyle::Default, FText::GetInvariantTimeZone()),
+                        FText::AsDateTime(AcousticsSharedState::BakeEndTime, EDateTimeStyle::Default, EDateTimeStyle::Default, FText::GetInvariantTimeZone()),
+                        FText::AsTimespan(AcousticsSharedState::BakeEndTime - AcousticsSharedState::BakeStartTime));
                 }
             }
         }
@@ -520,11 +523,11 @@ FText SAcousticsBakeTab::GetCurrentStatus() const
             m_Status = status.message;
             if (status.succeeded)
             {
-                m_OwnerEdit->SetError(TEXT(""));
+                m_OwnerEdit->SetError(FText::GetEmpty());
             }
             else
             {
-                UE_LOG(LogAcoustics, Error, TEXT("%s"), *m_Status);
+                UE_LOG(LogAcoustics, Error, TEXT("%s"), *m_Status.ToString());
                 m_OwnerEdit->SetError(m_Status);
             }
             m_LastStatusCheckTime = FDateTime::Now();
@@ -532,11 +535,12 @@ FText SAcousticsBakeTab::GetCurrentStatus() const
 
         if (info.submit_pending == false)
         {
-            jobInfo = TEXT("Job ID: ") + info.job_id + TEXT("\n");
-            jobInfo = jobInfo + TEXT("Submit Time: ") + info.submit_time;
+            jobInfo = FText::Format(LOCTEXT("JobInfo", "Job ID: {0}\nSubmit Time: {1}"),
+                FText::FromString(info.job_id), FText::FromString(info.submit_time));
         }
     }
-    return FText::FromString(header + m_Status + TEXT("\n\n") + jobInfo);
+    const FText statusText = FText::Format(LOCTEXT("Status", "Status: {0}"), m_Status);
+    return jobInfo.IsEmpty() ? statusText : FText::Join(INVTEXT("\n\n"), statusText, jobInfo);
 }
 
 #undef LOCTEXT_NAMESPACE

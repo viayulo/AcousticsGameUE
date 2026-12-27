@@ -3,9 +3,12 @@
 
 Config/*
 !Config/FilterPlugin.ini
+!Config/Localization/
 
 !Content/
 !Content/**
+/Content/Localization/ProjectAcoustics/*.manifest
+/Content/Localization/ProjectAcoustics/*/*.archive
 !Source/ThirdParty/
 !Source/ThirdParty/**
 

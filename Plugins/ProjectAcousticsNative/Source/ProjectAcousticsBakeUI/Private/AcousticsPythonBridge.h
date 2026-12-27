@@ -270,7 +270,7 @@ struct FAzureCallStatus
     bool succeeded = false;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Acoustics")
-    FString message;
+    FText message;
 };
 
 UCLASS(Blueprintable)

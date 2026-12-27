@@ -56,8 +56,6 @@ void SAcousticsEdit::Construct(const FArguments& InArgs)
     // Set the initial UI shared state from loaded configuration
     AcousticsSharedState::Initialize();
 
-    const FText BlankText = LOCTEXT("Blank", "");
-
     // clang-format off
     ChildSlot
     [
@@ -219,14 +217,14 @@ void SAcousticsEdit::Construct(const FArguments& InArgs)
     ];
     // clang-format on
 
-    SetError(TEXT(""));
+    SetError(FText::GetEmpty());
 
     RefreshFullList();
 }
 
-void SAcousticsEdit::SetError(FString errorText)
+void SAcousticsEdit::SetError(const FText& errorText)
 {
-    m_ErrorText->SetError(FText::FromString(errorText));
+    m_ErrorText->SetError(errorText);
 }
 
 TSharedRef<SWidget> SAcousticsEdit::BuildObjectTagTab()
@@ -255,7 +253,7 @@ TSharedRef<SWidget> SAcousticsEdit::BuildBakeTab()
     return widget;
 }
 
-TSharedRef<SWidget> SAcousticsEdit::MakeHelpTextWidget(const FString& title, const FString& text)
+TSharedRef<SWidget> SAcousticsEdit::MakeHelpTextWidget(const FText& title, const FText& text)
 {
     // clang-format off
     return
@@ -264,7 +262,7 @@ TSharedRef<SWidget> SAcousticsEdit::MakeHelpTextWidget(const FString& title, con
         .Padding(0, 0, 0, 5)
         [
             SNew(SExpandableArea)
-            .AreaTitle(FText::FromString(title))
+            .AreaTitle(title)
             .BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.2f))
             .AreaTitleFont(STYLER::GetFontStyle(TEXT("DetailsView.CategoryFontStyle")))
             .BodyContent()
@@ -283,7 +281,7 @@ TSharedRef<SWidget> SAcousticsEdit::MakeHelpTextWidget(const FString& title, con
                             .Font(STYLER::GetFontStyle(TEXT("PropertyWindow.NormalFont")))
                             .AutoWrapText(true)
                             .Margin(FAcousticsEditSharedProperties::StandardTextMargin)
-                            .Text(FText::FromString(text))
+                            .Text(text)
                         ]
                     ]
                 ]

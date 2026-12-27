@@ -3,6 +3,8 @@
 
 #include "AcousticsDebugRender.h"
 
+#define LOCTEXT_NAMESPACE "ProjectAcousticsDebug"
+
 #if !UE_BUILD_SHIPPING
 #include "ProjectAcoustics.h"
 #include "MathUtils.h"
@@ -57,7 +59,7 @@ public:
         m_LineHeight = m_TextScale * Font->GetMaxCharHeight();
     }
 
-    void DrawText(const FString& Text, FColor Color = FColor::White, bool DropShadow = true)
+    void DrawText(const FText& Text, FColor Color = FColor::White, bool DropShadow = true)
     {
         if (m_BehindCamera)
         {
@@ -66,7 +68,7 @@ public:
 
         auto Font = GEngine->GetLargeFont();
 
-        FCanvasTextItem TI(m_ScreenPos, FText::FromString(Text), Font, Color);
+        FCanvasTextItem TI(m_ScreenPos, Text, Font, Color);
         TI.Scale.Set(m_TextScale, m_TextScale);
         if (DropShadow)
         {
@@ -227,35 +229,36 @@ private:
 public:
     ParamType type;
     float value;
-    FString label;
-    FString dispval;
+    FText label;
+    FText dispval;
     FColor textcolor;
     FColor barcolor;
     float barlen;
 
-    ParamProps(ParamType t, float v, FString l) : type(t), value(v), label(l)
+    ParamProps(ParamType t, float v, const FText& l) : type(t), value(v), label(l)
     {
         const float F = TritonAcousticParameters::FailureCode;
         textcolor = value == F ? FColor::Red : FColor::White;
+        const FText failed = LOCTEXT("Failed", "Failed");
         switch (type)
         {
             case ParamType::Distance:
-                dispval = value == F ? "Failed" : PrintDistance(value);
+                dispval = value == F ? failed : FText::AsCultureInvariant(PrintDistance(value));
                 barcolor = MapDistanceToColor(value);
                 barlen = MapDistanceToLinear(value);
                 break;
             case ParamType::Loudness:
-                dispval = value == F ? "Failed" : PrintDB(value);
+                dispval = value == F ? failed : FText::AsCultureInvariant(PrintDB(value));
                 barcolor = MapDBToColor(value);
                 barlen = MapDBToLinear(value);
                 break;
             case ParamType::Decay:
-                dispval = value == F ? "Failed" : PrintDB(value, 1, false);
+                dispval = value == F ? failed : FText::AsCultureInvariant(PrintDB(value, 1, false));
                 barcolor = MapDecayTimeToColor(value);
                 barlen = MapDecayTimeToLinear(value);
                 break;
             case ParamType::Angle:
-                dispval = value == F ? "Failed" : PrintAngle(value);
+                dispval = value == F ? failed : FText::AsCultureInvariant(PrintAngle(value));
                 barcolor = MapAngleToColor(value);
                 barlen = MapAngleToLinear(value);
                 break;
@@ -383,9 +386,7 @@ void FProjectAcousticsDebugRender::DrawStats()
 {
     FDebugMultiLinePrinter Panel(m_Canvas, FVector2D(20, 20));
     Panel.DrawRect(FVector2D(-10, -5), FVector2D(500, -105), FColor(0, 0, 0, 128));
-    Panel.DrawText(FString::Printf(TEXT("[Acoustics Status]")), FColor::Green);
-    // Panel.DrawText(FString::Printf(TEXT("Enabled : [%s]"), m_IsAcousticsEnabled ? TEXT("YES") : TEXT("NO")),
-    // FColor::White);
+    Panel.DrawText(LOCTEXT("Status", "[Acoustics Status]"), FColor::Green);
 
     auto tritonDebug = m_Acoustics->GetTritonDebugInstance();
     if (tritonDebug)
@@ -394,20 +395,20 @@ void FProjectAcousticsDebugRender::DrawStats()
         {
             auto probeCount = tritonDebug->GetNumProbes();
             Panel.DrawText(
-                FString::Printf(TEXT("Loaded: %s [%s probes]"), *m_LoadedFilename, *LexToString(probeCount)), FColor::White);
+                FText::Format(LOCTEXT("Loaded", "Loaded: {0} [{1} probes]"), FText::FromString(m_LoadedFilename), probeCount), FColor::White);
         }
         else
         {
-            Panel.DrawText(FString::Printf(TEXT("Loaded: None")), FColor::Red);
+            Panel.DrawText(LOCTEXT("NotLoaded", "Loaded: None"), FColor::Red);
         }
     }
 
     const auto memoryUsed = m_Acoustics->GetMemoryUsed();
-    Panel.DrawText(FString::Printf(TEXT("RAM usage: [%s]MB"), *LexToString(memoryUsed >> 20)), FColor::White);
+    Panel.DrawText(FText::Format(LOCTEXT("Memory", "RAM usage: [{0}]MB"), memoryUsed >> 20), FColor::White);
     const auto diskBytesRead = m_Acoustics->GetDiskBytesRead();
-    Panel.DrawText(FString::Printf(TEXT("Disk reads: [%s]MB"), *LexToString(diskBytesRead >> 20)), FColor::White);
+    Panel.DrawText(FText::Format(LOCTEXT("DiskReads", "Disk reads: [{0}]MB"), diskBytesRead >> 20), FColor::White);
     Panel.DrawText(
-        FString::Printf(TEXT("Outdoorness: [%s%%]"), *LexToString(static_cast<int>(m_Acoustics->GetOutdoorness() * 100.0f))),
+        FText::Format(LOCTEXT("Outdoorness", "Outdoorness: [{0}%]"), static_cast<int>(m_Acoustics->GetOutdoorness() * 100.0f)),
         FColor::White);
 }
 
@@ -723,7 +724,7 @@ void FProjectAcousticsDebugRender::DrawDirection(
     // Dry text
     FVector dryLabelPos = (1 - c_ArrowLabelDist) * vecStart + c_ArrowLabelDist * dryVecEnd;
     FDebugMultiLinePrinter p(m_Canvas, dryLabelPos, m_CameraPos, m_CameraLook);
-    auto dryText = FString::Printf(TEXT("Dry:%s"), *info.DisplayName.ToString());
+    auto dryText = FText::Format(LOCTEXT("DrySource", "Dry:{0}"), FText::FromName(info.DisplayName));
     p.DrawText(dryText, arrowColor, true);
 
     /// Wet
@@ -761,7 +762,7 @@ void FProjectAcousticsDebugRender::DrawDirection(
 
     // Wet text
     FDebugMultiLinePrinter p2(m_Canvas, wetLabelPos, m_CameraPos, m_CameraLook);
-    auto wetText = FString::Printf(TEXT("Wet:%s Spread:%f"), *info.DisplayName.ToString(), spread);
+    auto wetText = FText::Format(LOCTEXT("WetSource", "Wet:{0} Spread:{1}"), FText::FromName(info.DisplayName), spread);
     p2.DrawText(wetText, arrowColor, true);
 
     // Also draw any push vector that might be being used
@@ -907,18 +908,11 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
 
         auto occlusion = -1 * FMath::Min(DR, 0.0f) * params.Design.OcclusionMultiplier;
 
-        FString topStr = info.DidQuerySucceed ? FString::Printf(TEXT("Occlusion: %.1f"), occlusion) : TEXT("FAILED");
+        const FText topStr = info.DidQuerySucceed
+            ? FText::Format(LOCTEXT("Occlusion", "Occlusion: {0}"), FText::AsCultureInvariant(FString::Printf(TEXT("%.1f"), occlusion)))
+            : LOCTEXT("QueryFailed", "FAILED");
 
-        FString callingStr = FString::Printf(
-            TEXT("ObjectPos(%.1f,%.1f,%.1f) ListenerPos(%.1f,%.1f,%.1f)"),
-            info.SourceLocation.X,
-            info.SourceLocation.Y,
-            info.SourceLocation.Z,
-            info.ListenerLocation.X,
-            info.ListenerLocation.Y,
-            info.ListenerLocation.Z);
-
-        FString errString = "";
+        TArray<FText> messages;
         int warningCount = 0;
         int errorCount = 0;
         {
@@ -929,7 +923,7 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
 
             if (errorCount > 0 || warningCount > 0)
             {
-                errString += FString::Printf(TEXT(" Errors: %s, Warnings: %s"), *LexToString(errorCount), *LexToString(warningCount));
+                messages.Add(FText::Format(LOCTEXT("MessageCounts", "Errors: {0}, Warnings: {1}"), errorCount, warningCount));
             }
 
             int messageCount = 0;
@@ -939,11 +933,13 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
                 const auto& message = messageList[mess];
                 if (message.Type == TritonRuntime::QueryDebugInfo::Warning)
                 {
-                    errString += "\nWARN: " + FString{ FWCharToTCHAR(message.MessageString) };
+                    messages.Add(FText::Format(LOCTEXT("Warning", "WARN: {0}"),
+                        FText::FromString(FString{ FWCharToTCHAR(message.MessageString) })));
                 }
                 else if (message.Type == TritonRuntime::QueryDebugInfo::Error)
                 {
-                    errString += "\nERR: " + FString{ FWCharToTCHAR(message.MessageString) };
+                    messages.Add(FText::Format(LOCTEXT("Error", "ERR: {0}"),
+                        FText::FromString(FString{ FWCharToTCHAR(message.MessageString) })));
                 }
             }
         }
@@ -1003,20 +999,19 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
                             m_World, stringTightenedPointOnOpening, FVector(c_DynamicOpeningBoxSize), m_Acoustics->GetSpaceRotation(), sourceColor);
                         FDebugMultiLinePrinter p(m_Canvas, stringTightenedPointOnOpening, m_CameraPos, m_CameraLook);
                         p.DrawText(
-                            FString::Printf(TEXT("Source: [%s]"), *info.DisplayName.ToString()), sourceColor, true);
-                        p.DrawText(FString::Printf(TEXT("Opening: [%s]"), *opening->GetName()), sourceColor, true);
+                            FText::Format(LOCTEXT("Source", "Source: [{0}]"), FText::FromName(info.DisplayName)), sourceColor, true);
+                        p.DrawText(FText::Format(LOCTEXT("Opening", "Opening: [{0}]"), FText::FromString(opening->GetName())), sourceColor, true);
                         if (!openingInfo->DidProcessingSucceed)
                         {
                             auto c = FColor::Red;
                             c.A = occAlpha;
-                            p.DrawText("Processing failed.", c, true);
+                            p.DrawText(LOCTEXT("ProcessingFailed", "Processing failed."), c, true);
                         }
                         else
                         {
                             p.DrawText(
-                                FString::Printf(
-                                    TEXT("Distance diff: %s cm"),
-                                    *LexToString(static_cast<int>(openingInfo->DistanceDifference * 100.0f))),
+                                FText::Format(LOCTEXT("DistanceDiff", "Distance diff: {0} cm"),
+                                    static_cast<int>(openingInfo->DistanceDifference * 100.0f)),
                                 sourceColor,
                                 true);
                         }
@@ -1037,27 +1032,27 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
 
             // Compute rendered properties for each parameter
             constexpr int numParams = 5;
-            ParamProps paramVals[numParams] = {ParamProps(ParamType::Distance, DD, TEXT("Dist.")),
-                                               ParamProps(ParamType::Loudness, DR, TEXT("Dry")),
-                                               ParamProps(ParamType::Loudness, ER, TEXT("Wet")),
-                                               ParamProps(ParamType::Decay, DT, TEXT("RT60")),
-                                               ParamProps(ParamType::Angle, WS, TEXT("WetSpread"))};
+            ParamProps paramVals[numParams] = {ParamProps(ParamType::Distance, DD, LOCTEXT("Dist", "Dist.")),
+                                               ParamProps(ParamType::Loudness, DR, LOCTEXT("Dry", "Dry")),
+                                               ParamProps(ParamType::Loudness, ER, LOCTEXT("Wet", "Wet")),
+                                               ParamProps(ParamType::Decay, DT, INVTEXT("RT60")),
+                                               ParamProps(ParamType::Angle, WS, LOCTEXT("WetSpread", "WetSpread"))};
 
             if (c_DebugVerbosity >= 0)
             {
-                FString shortErrString = TEXT("");
+                TArray<FText> summary = {FText::FromName(info.DisplayName), topStr};
 
                 if (warningCount > 0)
                 {
-                    shortErrString += FString::Printf(TEXT(" WARN: %s"), *LexToString(warningCount));
+                    summary.Add(FText::Format(LOCTEXT("Warning", "WARN: {0}"), warningCount));
                 }
 
                 if (errorCount > 0)
                 {
-                    shortErrString += FString::Printf(TEXT(" ERR: %s"), *LexToString(errorCount));
+                    summary.Add(FText::Format(LOCTEXT("Error", "ERR: {0}"), errorCount));
                 }
 
-                printer.DrawText(info.DisplayName.ToString() + " | " + topStr + shortErrString, occColor, false);
+                printer.DrawText(FText::Join(INVTEXT(" | "), summary), occColor, false);
 
                 const auto rectHeight = printer.GetLineHeight();
 
@@ -1075,25 +1070,32 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
                     printer.DrawRect(FVector2D(0, 0), FVector2D(Width, -rectHeight), BarColor);
                     FColor TextColor = paramVals[i].textcolor;
                     TextColor.A = occAlpha;
-                    printer.DrawText(paramVals[i].label + TEXT(": ") + paramVals[i].dispval, TextColor);
+                    printer.DrawText(FText::Format(INVTEXT("{0}: {1}"), paramVals[i].label, paramVals[i].dispval), TextColor);
                 }
 
                 if (didConsiderOpenings && !didGoThroughAnyOpening)
                 {
-                    printer.DrawText(TEXT("[no dynamic opening]"));
+                    printer.DrawText(LOCTEXT("NoOpening", "[no dynamic opening]"));
                 }
             }
 
             if (c_DebugVerbosity >= 1)
             {
-                printer.DrawText(callingStr, occColor, false);
+                auto formatPosition = [](const FVector& position)
+                {
+                    return FText::AsCultureInvariant(FString::Printf(TEXT("%.1f,%.1f,%.1f"), position.X, position.Y, position.Z));
+                };
+                printer.DrawText(FText::Format(LOCTEXT("Positions", "ObjectPos({0}) ListenerPos({1})"),
+                    formatPosition(info.SourceLocation), formatPosition(info.ListenerLocation)), occColor, false);
             }
 
             if (c_DebugVerbosity >= 2)
             {
-                printer.DrawText(errString, occColor, false);
+                printer.DrawText(FText::Join(INVTEXT("\n"), messages), occColor, false);
             }
         }
     }
 }
 #endif // UE_BUILD_SHIPPING
+
+#undef LOCTEXT_NAMESPACE

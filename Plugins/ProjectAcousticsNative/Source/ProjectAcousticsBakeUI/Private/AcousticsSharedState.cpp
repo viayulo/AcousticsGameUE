@@ -369,13 +369,14 @@ void AcousticsSharedState::SubmitForProcessing()
         if (!FPlatformFileManager::Get().GetPlatformFile().CopyFile(*AceFileBackup, *AceFilePath))
         {
             FMessageDialog::Open(
-                EAppMsgType::Ok, FText::FromString("Unable to create a copy of the ace file before bake."));
+                EAppMsgType::Ok, NSLOCTEXT("ProjectAcoustics", "AceBackupFailed", "Unable to create a copy of the ace file before bake."));
             return;
         }
 
         if (!FPlatformFileManager::Get().GetPlatformFile().DeleteFile(*AceFilePath))
         {
-            FMessageDialog::Open(EAppMsgType::Ok, FText::FromString("Unable to delete file " + AceFilePath + "."));
+            FMessageDialog::Open(EAppMsgType::Ok, FText::Format(
+                NSLOCTEXT("ProjectAcoustics", "AceDeleteFailed", "Unable to delete file {0}."), FText::FromString(AceFilePath)));
             return;
         }
     }

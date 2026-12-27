@@ -161,12 +161,12 @@ BEGIN_SLATE_FUNCTION_BUILD_OPTIMIZATION
 
 void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ownerEdit)
 {
-    const FString helpTextTitle = TEXT("Step Three");
-    const FString helpText = TEXT(
+    const FText helpTextTitle = LOCTEXT("ProbesHelpTitle", "Step Three");
+    const FText helpText = LOCTEXT("ProbesHelp",
         "Previewing the probe points helps ensure that probe locations map to the areas in the scene where the user "
-        "will travel, as well as evaulating the number of probe points, which affects bake time and cost.\n\nIn "
+        "will travel, as well as evaluating the number of probe points, which affects bake time and cost.\n\nIn "
         "addition, you can preview the voxels to see how portals (doors, windows, etc.) might be affected by the "
-        "simulation resolution.The probe points calculated here will be used when you submit your bake.");
+        "simulation resolution. The probe points calculated here will be used when you submit your bake.");
 
     FSlateFontInfo StandardFont = STYLER::GetFontStyle(TEXT("PropertyWindow.NormalFont"));
 
@@ -177,7 +177,7 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
         ChildSlot
             [
                 SNew(STextBlock)
-                .Text(FText::FromString(TEXT("Python is required for Project Acoustics baking.\nPlease enable the Python plugin.")))
+                .Text(NSLOCTEXT("ProjectAcoustics", "PythonRequired", "Python is required for Project Acoustics baking.\nPlease enable the Python plugin."))
             ];
         // clang-format on
         return;
@@ -228,30 +228,24 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
         .Padding(FAcousticsEditSharedProperties::StandardPadding)
         [
             SNew(STextBlock)
-            .Text(FText::FromString(TEXT("Simulation Resolution")))
+            .Text(LOCTEXT("Resolution", "Simulation Resolution"))
         ]
     + SHorizontalBox::Slot()
         .VAlign(VAlign_Center)
         .AutoWidth()
         .Padding(FAcousticsEditSharedProperties::StandardPadding)
         [
-            SNew(SComboBox<TSharedPtr<FString>>)
+            SNew(SComboBox<TSharedPtr<FResolution>>)
             .IsEnabled(this, &SAcousticsProbesTab::ShouldEnableForProcessing)
-        .OptionsSource(&g_ResolutionNames)
-        .ToolTipText(FText::FromString(TEXT("Determines the frequency for simulation processing")))
-        .OnGenerateWidget(this, &SAcousticsProbesTab::MakeResolutionOptionsWidget)
-        .OnSelectionChanged(this, &SAcousticsProbesTab::OnResolutionChanged)
-        [
-            SNew(STextBlock)
-            .Text(this, &SAcousticsProbesTab::GetCurrentResolutionLabel)
-        .Font(IDetailLayoutBuilder::GetDetailFont())
-        ]
-    .InitiallySelectedItem(m_CurrentResolution)
-        [
-            SNew(STextBlock)
-            .Font(IDetailLayoutBuilder::GetDetailFont())
-        .Text(this, &SAcousticsProbesTab::GetCurrentResolutionLabel)
-        ]
+            .OptionsSource(&m_Resolutions)
+            .ToolTipText(LOCTEXT("ResolutionTooltip", "Determines the frequency for simulation processing"))
+            .OnGenerateWidget(this, &SAcousticsProbesTab::MakeResolutionOptionsWidget)
+            .OnSelectionChanged(this, &SAcousticsProbesTab::OnResolutionChanged)
+            [
+                SNew(STextBlock)
+                .Font(IDetailLayoutBuilder::GetDetailFont())
+                .Text(this, &SAcousticsProbesTab::GetCurrentResolutionLabel)
+            ]
         ]
         ]
     + SVerticalBox::Slot()
@@ -264,8 +258,8 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
         .Padding(FAcousticsEditSharedProperties::StandardPadding)
         [
             SNew(STextBlock)
-            .Text(FText::FromString(TEXT("Acoustics Data Folder")))
-        .ToolTipText(FText::FromString(TEXT("Path to the acoustics data folder where generated files are stored")))
+            .Text(LOCTEXT("DataFolder", "Acoustics Data Folder"))
+        .ToolTipText(LOCTEXT("DataFolderTooltip", "Path to the acoustics data folder where generated files are stored"))
         ]
     + SHorizontalBox::Slot()
         .VAlign(VAlign_Center)
@@ -286,9 +280,9 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
         [
             SNew(SButton)
             .IsEnabled(this, &SAcousticsProbesTab::ShouldEnableForProcessing)
-        .Text(FText::FromString(TEXT("...")))
+        .Text(INVTEXT("..."))
         .OnClicked(this, &SAcousticsProbesTab::OnAcousticsDataFolderButtonClick)
-        .ToolTipText(FText::FromString(TEXT("Select acoustics data folder")))
+        .ToolTipText(LOCTEXT("BrowseTooltip", "Select acoustics data folder"))
         ]
         ]
     + SVerticalBox::Slot()
@@ -301,7 +295,7 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
         .Padding(FAcousticsEditSharedProperties::StandardPadding)
         [
             SNew(STextBlock)
-            .Text(FText::FromString(TEXT("Acoustics Files Prefix")))
+            .Text(LOCTEXT("FilePrefix", "Acoustics Files Prefix"))
         ]
     + SHorizontalBox::Slot()
         .VAlign(VAlign_Center)
@@ -313,7 +307,7 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
         .Text(this, &SAcousticsProbesTab::GetPrefixText)
         .OnTextCommitted(this, &SAcousticsProbesTab::OnPrefixTextChange)
         .MinDesiredWidth(100.0f)
-        .ToolTipText(FText::FromString(TEXT("Prefix used when naming generated files")))
+        .ToolTipText(LOCTEXT("FilePrefixTooltip", "Prefix used when naming generated files"))
         ]
         ]
     + SVerticalBox::Slot()
@@ -352,8 +346,8 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
             SNew(SButton)
             .HAlign(HAlign_Center)
         .VAlign(VAlign_Center)
-        .Text(FText::FromString(TEXT("CheckOut / MarkForAdd Vox and Config File")))
-        .ToolTipText(FText::FromString(TEXT("Check out the config and vox files or mark them for add if they aren't already in source control.")))
+        .Text(LOCTEXT("CheckoutFiles", "CheckOut / MarkForAdd Vox and Config File"))
+        .ToolTipText(LOCTEXT("CheckoutFilesTooltip", "Check out the config and vox files or mark them for add if they aren't already in source control."))
         .OnClicked(this, &SAcousticsProbesTab::OnCheckOutFilesButton)
         .IsEnabled(this, &SAcousticsProbesTab::CanCheckOutFiles)
         ]
@@ -402,9 +396,9 @@ void SAcousticsProbesTab::Construct(const FArguments& InArgs, SAcousticsEdit* ow
             SNew(SButton)
             .HAlign(HAlign_Center)
         .VAlign(VAlign_Center)
-        .Text(FText::FromString(TEXT("Reset Simulation Parameters")))
+        .Text(LOCTEXT("ResetParameters", "Reset Simulation Parameters"))
         .OnClicked(this, &SAcousticsProbesTab::OnResetSimulationParametersButton)
-        .ToolTipText(FText::FromString(TEXT("Reset Simulation Parameters to their default values")))
+        .ToolTipText(LOCTEXT("ResetParametersTooltip", "Reset Simulation Parameters to their default values"))
         .Visibility(this, &SAcousticsProbesTab::GetSimulationParameterVisibility)
         ]
         ]
@@ -446,31 +440,40 @@ EVisibility SAcousticsProbesTab::GetSimulationParameterVisibility() const
     return m_ShowSimulationParameters ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
-TSharedRef<SWidget> SAcousticsProbesTab::MakeResolutionOptionsWidget(TSharedPtr<FString> inString)
+TSharedRef<SWidget> SAcousticsProbesTab::MakeResolutionOptionsWidget(TSharedPtr<FResolution> resolution)
 {
     return SNew(STextBlock)
         .Font(IDetailLayoutBuilder::GetDetailFont())
-        .Text(FText::FromString(*inString))
+        .Text(StaticEnum<FResolution>()->GetDisplayNameTextByValue(static_cast<int64>(*resolution)))
         .IsEnabled(true);
 }
 
-void SAcousticsProbesTab::OnResolutionChanged(TSharedPtr<FString> selection, ESelectInfo::Type info)
+void SAcousticsProbesTab::OnResolutionChanged(TSharedPtr<FResolution> selection, ESelectInfo::Type info)
 {
+    if (!selection.IsValid())
+    {
+        return;
+    }
     auto params = AcousticsSharedState::GetSimulationParameters();
-    params.max_frequency = g_ResolutionFrequencies[static_cast<uint8>(LabelToResolution(selection))];
+    params.max_frequency = *selection == FResolution::Coarse ? 250 : 500;
     AcousticsSharedState::SetSimulationParameters(params);
     m_SimParamsPanel->Refresh();
 }
 
 FText SAcousticsProbesTab::GetCurrentResolutionLabel() const
 {
-    auto params = AcousticsSharedState::GetSimulationParameters();
-    return FrequencyToResolution(params.max_frequency);
+    const int frequency = AcousticsSharedState::GetSimulationParameters().max_frequency;
+    if (frequency != 250 && frequency != 500)
+    {
+        return LOCTEXT("CustomResolution", "Custom");
+    }
+    const FResolution resolution = frequency == 250 ? FResolution::Coarse : FResolution::Fine;
+    return StaticEnum<FResolution>()->GetDisplayNameTextByValue(static_cast<int64>(resolution));
 }
 
 FText SAcousticsProbesTab::GetCalculateClearText() const
 {
-    auto text = TEXT("Clear");
+    FText text = LOCTEXT("Clear", "Clear");
     auto simConfig = AcousticsSharedState::GetSimulationConfiguration();
     if (simConfig != nullptr)
     {
@@ -479,34 +482,37 @@ FText SAcousticsProbesTab::GetCalculateClearText() const
             AcousticsSharedState::SetSimulationConfiguration(nullptr);
             ResetPrebakeCalculationState();
             UE_LOG(LogAcoustics, Error, TEXT("Failed to place simulation probes, please check your settings."));
-            m_OwnerEdit->SetError(TEXT("Failed to place simulation probes, please check your settings."));
+            m_OwnerEdit->SetError(LOCTEXT("PlacementFailed", "Failed to place simulation probes, please check your settings."));
         }
         else
         {
-            text = simConfig->IsReady() ? TEXT("Clear") : TEXT("Cancel");
+            if (!simConfig->IsReady())
+            {
+                text = LOCTEXT("Cancel", "Cancel");
+            }
         }
     }
     else
     {
-        text = TEXT("Calculate");
+        text = LOCTEXT("Calculate", "Calculate");
     }
-    return FText::FromString(text);
+    return text;
 }
 
 FText SAcousticsProbesTab::GetCalculateClearTooltipText() const
 {
-    auto text = TEXT("");
+    FText text;
     auto simConfig = AcousticsSharedState::GetSimulationConfiguration();
     if (simConfig != nullptr)
     {
-        text = simConfig->IsReady() ? TEXT("Delete previously processed configuration")
-                                    : TEXT("Cancel configuration processing");
+        text = simConfig->IsReady() ? LOCTEXT("ClearTooltip", "Delete previously processed configuration")
+                                    : LOCTEXT("CancelTooltip", "Cancel configuration processing");
     }
     else
     {
-        text = TEXT("Generate simulation configuration");
+        text = LOCTEXT("CalculateTooltip", "Generate simulation configuration");
     }
-    return FText::FromString(text);
+    return text;
 }
 
 FReply SAcousticsProbesTab::OnCalculateClearButton()
@@ -520,22 +526,22 @@ FReply SAcousticsProbesTab::OnCalculateClearButton()
             auto created = FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*config.content_dir);
             if (!created)
             {
-                FString error{ TEXT("Could not create acoustics data folder. Please choose a new location") };
-                UE_LOG(LogAcoustics, Error, TEXT("%s"), *error);
+                const FText error = LOCTEXT("DataFolderCreateFailed", "Could not create acoustics data folder. Please choose a new location");
+                UE_LOG(LogAcoustics, Error, TEXT("%s"), *error.ToString());
                 m_OwnerEdit->SetError(error);
                 return FReply::Handled();
             }
         }
         if (config.content_dir.IsEmpty())
         {
-            FString error{ TEXT("Please specify an acoustics data folder") };
-            UE_LOG(LogAcoustics, Error, TEXT("%s"), *error);
+            const FText error = LOCTEXT("DataFolderRequired", "Please specify an acoustics data folder");
+            UE_LOG(LogAcoustics, Error, TEXT("%s"), *error.ToString());
             m_OwnerEdit->SetError(error);
         }
         else
         {
             // Clear the error text (if set) before starting pre-bake calculations
-            m_OwnerEdit->SetError(TEXT(""));
+            m_OwnerEdit->SetError(FText::GetEmpty());
             m_CancelRequest = false;
             ComputePrebake();
         }
@@ -555,11 +561,10 @@ FReply SAcousticsProbesTab::OnCalculateClearButton()
         {
             FMessageDialog::Open(
                 EAppMsgType::Ok,
-                FText::FromString(
-                    "Unable to delete files " + AcousticsSharedState::GetVoxFilepath() + " and " +
-                    AcousticsSharedState::GetConfigFilepath() +
-                    ". Make sure the files are not open in another application and are allowed to be deleted and try "
-                    "again."));
+                FText::Format(
+                    LOCTEXT("DeleteFilesFailed", "Unable to delete files {0} and {1}. Make sure the files are not open in another application and are allowed to be deleted and try again."),
+                    FText::FromString(AcousticsSharedState::GetVoxFilepath()),
+                    FText::FromString(AcousticsSharedState::GetConfigFilepath())));
             return FReply::Handled();
         }
         // Set the cancel request and wait for it to take effect
@@ -622,12 +627,12 @@ void SAcousticsProbesTab::OnPrefixTextChange(const FText& newText, ETextCommit::
             {
                 m_PrefixTextBox->SetText(newText);
                 FSlateApplication::Get().SetKeyboardFocus(m_PrefixTextBox);
-                m_OwnerEdit->SetError(TEXT("Prefix can only contain letters, numbers and underscores"));
+                m_OwnerEdit->SetError(LOCTEXT("InvalidPrefix", "Prefix can only contain letters, numbers and underscores"));
                 return;
             }
         }
         AcousticsSharedState::SetConfigurationPrefixForLevel(newString);
-        m_OwnerEdit->SetError(TEXT(""));
+        m_OwnerEdit->SetError(FText::GetEmpty());
     }
 }
 
@@ -644,7 +649,7 @@ FReply SAcousticsProbesTab::OnAcousticsDataFolderButtonClick()
         FString folderName;
         desktopPlatform->OpenDirectoryDialog(
             FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr),
-            TEXT("Acoustics Data Folder"),
+            LOCTEXT("DataFolder", "Acoustics Data Folder").ToString(),
             AcousticsSharedState::GetProjectConfiguration().content_dir,
             folderName);
 
@@ -653,7 +658,7 @@ FReply SAcousticsProbesTab::OnAcousticsDataFolderButtonClick()
             auto config = AcousticsSharedState::GetProjectConfiguration();
             config.content_dir = folderName;
             AcousticsSharedState::SetProjectConfiguration(config);
-            m_OwnerEdit->SetError(TEXT(""));
+            m_OwnerEdit->SetError(FText::GetEmpty());
         }
     }
     return FReply::Handled();
@@ -1715,7 +1720,7 @@ void SAcousticsProbesTab::ComputePrebake()
             TEXT("Need at least one object tagged for Geometry and one object tagged for Navigation to represent "
                     "ground."));
         m_OwnerEdit->SetError(
-            TEXT("Need at least one object tagged for Geometry and one object tagged for Navigation."));
+            LOCTEXT("TagsRequired", "Need at least one object tagged for Geometry and one object tagged for Navigation."));
         return;
     }
 
@@ -1759,12 +1764,10 @@ void SAcousticsProbesTab::ComputePrebake()
 
             if (actorSize > c_NavigationActorSizeWarning && !ignoreLargeMeshes)
             {
-                auto message = FString(TEXT(
-                    "Warning: A very large mesh (" + actor->GetName() +
-                    ") was tagged for Acoustic Navigation. This may result in a "
-                    "long probe calculation time. Make sure "
-                    "you haven't accidentally tagged a huge mesh like SkySphere. Do you want to continue?"));
-                auto consent = FMessageDialog::Open(EAppMsgType::YesNo, FText::FromString(message));
+                const FText message = FText::Format(
+                    LOCTEXT("LargeNavMesh", "Warning: A very large mesh ({0}) was tagged for Acoustic Navigation. This may result in a long probe calculation time. Make sure you haven't accidentally tagged a huge mesh like SkySphere. Do you want to continue?"),
+                    FText::FromString(actor->GetName()));
+                auto consent = FMessageDialog::Open(EAppMsgType::YesNo, message);
 
                 if (consent == EAppReturnType::No)
                 {
@@ -1973,7 +1976,7 @@ void SAcousticsProbesTab::ComputePrebake()
             TEXT("Need at least one object tagged for Geometry and one object tagged for Navigation to represent "
                  "ground."));
         m_OwnerEdit->SetError(
-            TEXT("Need at least one object tagged for Geometry and one object tagged for Navigation."));
+            LOCTEXT("TagsRequired", "Need at least one object tagged for Geometry and one object tagged for Navigation."));
         return;
     }
 
@@ -1982,7 +1985,7 @@ void SAcousticsProbesTab::ComputePrebake()
     if (!CollisionGeometryToAcousticMeshConverter::AddCollisionGeometryToAcousticMesh(acousticMesh.Get()))
     {
         UE_LOG(LogAcoustics, Error, TEXT("Failed to add collision meshes to the acoustic mesh."));
-        m_OwnerEdit->SetError(TEXT("Failed to add collision meshes to the acoustic mesh."));
+        m_OwnerEdit->SetError(LOCTEXT("CollisionFailed", "Failed to add collision meshes to the acoustic mesh."));
         return;
     }
 #endif // ENABLE_COLLISION_SUPPORT
@@ -1996,12 +1999,12 @@ void SAcousticsProbesTab::ComputePrebake()
     if (config)
     {
         AcousticsSharedState::SetSimulationConfiguration(MoveTemp(config));
-        m_OwnerEdit->SetError(TEXT(""));
+        m_OwnerEdit->SetError(FText::GetEmpty());
     }
     else
     {
         UE_LOG(LogAcoustics, Error, TEXT("Failed to create simulation config"));
-        m_OwnerEdit->SetError(TEXT("Failed to create simulation config"));
+        m_OwnerEdit->SetError(LOCTEXT("ConfigFailed", "Failed to create simulation config"));
     }
 }
 

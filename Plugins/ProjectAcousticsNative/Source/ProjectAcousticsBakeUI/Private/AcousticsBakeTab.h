@@ -41,6 +41,6 @@ private:
     SAcousticsEdit* m_OwnerEdit;
     FString m_JobId;
     TSharedPtr<SAcousticsComputePoolConfigurationPanel> m_ComputePoolPanel;
-    mutable FString m_Status;
+    mutable FText m_Status;
     mutable FDateTime m_LastStatusCheckTime;
 };

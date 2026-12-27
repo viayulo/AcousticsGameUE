@@ -35,9 +35,9 @@ void SAcousticsObjectsTab::Construct(const FArguments& InArgs, SAcousticsEdit* o
         static_cast<FAcousticsEdMode*>(GLevelEditorModeTools().GetActiveMode(FAcousticsEdMode::EM_AcousticsEdModeId));
     FSlateFontInfo StandardFont = STYLER::GetFontStyle(TEXT("PropertyWindow.NormalFont"));
 
-    const FString helpTextTitle = TEXT("Step One");
-    const FString helpText =
-        TEXT("Tag the geometry and navigation objects in the scene that should impact the acoustics simulation. Use the Bulk Selection Helpers to easily select all objects of a given type.");
+    const FText helpTextTitle = LOCTEXT("ObjectsHelpTitle", "Step One");
+    const FText helpText = LOCTEXT("ObjectsHelp",
+        "Tag the geometry and navigation objects in the scene that should impact the acoustics simulation. Use the Bulk Selection Helpers to easily select all objects of a given type.");
 
     // Read the value of the UsePhysicalMaterials checkbox from the config file.
     FString CurrentMapName = GWorld->GetMapName();
@@ -83,7 +83,7 @@ void SAcousticsObjectsTab::Construct(const FArguments& InArgs, SAcousticsEdit* o
         [
             SNew(SExpandableArea)
             .InitiallyCollapsed(true)
-            .AreaTitle(FText::FromString("Bulk Selection Helpers"))
+            .AreaTitle(LOCTEXT("BulkSelection", "Bulk Selection Helpers"))
             .BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.2f))
             .AreaTitleFont(STYLER::GetFontStyle(TEXT("DetailsView.CategoryFontStyle")))
             .BodyContent()
@@ -260,7 +260,7 @@ void SAcousticsObjectsTab::Construct(const FArguments& InArgs, SAcousticsEdit* o
         [
             SNew(STextBlock)
             .AutoWrapText(true)
-            .Text_Lambda([this]() { return FText::FromString(m_NumSelected); })
+            .Text_Lambda([this]() { return m_NumSelected; })
         ]
 
         // Add tag selectors
@@ -374,7 +374,7 @@ void SAcousticsObjectsTab::Construct(const FArguments& InArgs, SAcousticsEdit* o
         [
             SNew(STextBlock)
             .AutoWrapText(true)
-            .Text_Lambda([this]() { return FText::FromString(m_NumGeo); })
+            .Text_Lambda([this]() { return m_NumGeo; })
         ]
 
         + SVerticalBox::Slot()
@@ -383,7 +383,7 @@ void SAcousticsObjectsTab::Construct(const FArguments& InArgs, SAcousticsEdit* o
         [
             SNew(STextBlock)
             .AutoWrapText(true)
-            .Text_Lambda([this]() { return FText::FromString(m_NumNav); })
+            .Text_Lambda([this]() { return m_NumNav; })
         ]
 
 		// Added a check box for physical material support.
@@ -436,9 +436,9 @@ void SAcousticsObjectsTab::Tick(const FGeometry& AllottedGeometry, const double 
             nav += 1;
         }
     }
-    m_NumSelected = FString::Printf(TEXT("Currently selected objects: %s"), *LexToString(selected));
-    m_NumGeo = FString::Printf(TEXT("Tagged objects for Geometry: %s"), *LexToString(geo));
-    m_NumNav = FString::Printf(TEXT("Tagged objects for Navigation: %s"), *LexToString(nav));
+    m_NumSelected = FText::Format(LOCTEXT("SelectedCount", "Currently selected objects: {0}"), selected);
+    m_NumGeo = FText::Format(LOCTEXT("GeoCount", "Tagged objects for Geometry: {0}"), geo);
+    m_NumNav = FText::Format(LOCTEXT("NavCount", "Tagged objects for Navigation: {0}"), nav);
 }
 
 void SAcousticsObjectsTab::OnAcousticsRadioButtonChanged(ECheckBoxState inState)
@@ -580,7 +580,7 @@ FReply SAcousticsObjectsTab::OnAddTag()
         success = m_AcousticsEditMode->TagNavigation(true);
         if (!success)
         {
-            m_Owner->SetError(TEXT("Failed to tag one or more objects for Navigation. See Output Log for more details."));
+            m_Owner->SetError(LOCTEXT("NavigationTagFailed", "Failed to tag one or more objects for Navigation. See Output Log for more details."));
         }
     }
     else
@@ -588,12 +588,12 @@ FReply SAcousticsObjectsTab::OnAddTag()
         success = m_AcousticsEditMode->TagGeometry(true);
         if (!success)
         {
-            m_Owner->SetError(TEXT("Failed to tag one or more objects for Geometry. See Output Log for more details."));
+            m_Owner->SetError(LOCTEXT("GeometryTagFailed", "Failed to tag one or more objects for Geometry. See Output Log for more details."));
         }
     }
     if (success)
     {
-        m_Owner->SetError(TEXT(""));
+        m_Owner->SetError(FText::GetEmpty());
     }
     return FReply::Handled();
 }

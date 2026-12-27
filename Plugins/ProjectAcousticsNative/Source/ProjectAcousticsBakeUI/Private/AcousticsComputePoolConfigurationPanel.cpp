@@ -111,25 +111,27 @@ void FComputePoolConfigurationDetails::UpdateCostEstimate()
     auto duration = FTimespan::FromMinutes(AcousticsSharedState::EstimateProcessingTime());
     if (duration == FTimespan::Zero())
     {
-        m_Pool.m_TimeEstimate = TEXT("Not Available");
-        m_Pool.m_CostEstimate = TEXT("Not Available");
+        m_Pool.m_TimeEstimate = LOCTEXT("Unavailable", "Not Available");
+        m_Pool.m_CostEstimate = m_Pool.m_TimeEstimate;
     }
     else
     {
-        auto formatUnit = [](auto token, auto value) {
-            if (value > 0)
+        auto formatDuration = [](const FTimespan& time)
+        {
+            TArray<FText> parts;
+            if (time.GetDays() > 0)
             {
-                return FString::Printf(TEXT("%s %s%s "), *LexToString(value), token, value > 1 ? TEXT("s") : TEXT(""));
+                parts.Add(FText::Format(LOCTEXT("Days", "{0} {0}|plural(one=day,other=days)"), time.GetDays()));
             }
-            return FString();
-        };
-        auto formatDuration = [&formatUnit](const FTimespan& duration) {
-            auto days = duration.GetDays();
-            auto hours = duration.GetHours();
-            auto minutes = duration.GetMinutes();
-            FString value =
-                formatUnit(TEXT("day"), days) + formatUnit(TEXT("hour"), hours) + formatUnit(TEXT("minute"), minutes);
-            return value;
+            if (time.GetHours() > 0)
+            {
+                parts.Add(FText::Format(LOCTEXT("Hours", "{0} {0}|plural(one=hour,other=hours)"), time.GetHours()));
+            }
+            if (time.GetMinutes() > 0 || parts.IsEmpty())
+            {
+                parts.Add(FText::Format(LOCTEXT("Minutes", "{0} {0}|plural(one=minute,other=minutes)"), time.GetMinutes()));
+            }
+            return FText::Join(INVTEXT(" "), parts);
         };
         m_Pool.m_TimeEstimate = formatDuration(duration);
         m_Pool.m_CostEstimate = formatDuration(m_Pool.m_Nodes * duration);

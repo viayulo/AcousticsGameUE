@@ -10,6 +10,13 @@
 	"DocsURL": "https://github.com/viayulo/ProjectAcoustics/blob/main/Archive/README.md",
 	"SupportURL": "https://github.com/viayulo/ProjectAcoustics/issues",
 	"CanContainContent": true,
+	"LocalizationTargets": [
+		{
+			"Name": "ProjectAcoustics",
+			"LoadingPolicy": "Always",
+			"ConfigGenerationPolicy": "User"
+		}
+	],
 	"Installed": true,
 	"SupportedTargetPlatforms": [
 		"Win64",

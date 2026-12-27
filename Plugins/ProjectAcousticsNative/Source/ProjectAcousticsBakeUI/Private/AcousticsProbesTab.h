@@ -15,35 +15,6 @@ enum class FResolution : uint8
     Fine
 };
 
-static TArray<TSharedPtr<FString>> g_ResolutionNames = {
-    MakeShareable(new FString(TEXT("Coarse"))), MakeShareable(new FString(TEXT("Fine")))};
-
-static TArray<float> g_ResolutionFrequencies = {250, 500};
-
-static inline FResolution LabelToResolution(TSharedPtr<FString> label)
-{
-    return FString(TEXT("Coarse")).Compare(*label) == 0 ? FResolution::Coarse : FResolution::Fine;
-}
-
-static inline FText FrequencyToResolution(float frequency)
-{
-    if (frequency == 250)
-    {
-        return FText::FromString(*g_ResolutionNames[static_cast<uint8>(FResolution::Coarse)]);
-    }
-    else if (frequency == 500)
-    {
-        return FText::FromString(*g_ResolutionNames[static_cast<uint8>(FResolution::Fine)]);
-    }
-    else
-    {
-        // If it's different, that means they modified it manually in the simulation parameters. 
-        // But we don't want Custom to be part of the enum because we  don't want the user to select 
-        // it in the dropdown.
-        return FText::FromString("Custom");
-    }
-}
-
 class SAcousticsProbesTab : public SCompoundWidget
 {
 public:
@@ -69,8 +40,8 @@ private:
     ECheckBoxState GetCheckState_ShowSimulationParameters() const;
 
     FText GetCurrentResolutionLabel() const;
-    TSharedRef<SWidget> MakeResolutionOptionsWidget(TSharedPtr<FString> inString);
-    void OnResolutionChanged(TSharedPtr<FString> NewSelection, ESelectInfo::Type SelectInfo);
+    TSharedRef<SWidget> MakeResolutionOptionsWidget(TSharedPtr<FResolution> resolution);
+    void OnResolutionChanged(TSharedPtr<FResolution> NewSelection, ESelectInfo::Type SelectInfo);
     FText GetPrefixText() const;
     void OnPrefixTextChange(const FText& NewText, ETextCommit::Type CommitInfo);
     FText GetDataFolderPath() const;
@@ -122,7 +93,8 @@ private:
         TritonMaterialCode MaterialCode, TritonAcousticMeshTriangleInformation& triangleInfo);
 
 private:
-    TSharedPtr<FString> m_CurrentResolution;
+    TArray<TSharedPtr<FResolution>> m_Resolutions = {
+        MakeShared<FResolution>(FResolution::Coarse), MakeShared<FResolution>(FResolution::Fine)};
     FString m_AcousticsDataFolderPath;
     TSharedPtr<class SEditableTextBox> m_PrefixTextBox;
     FString m_Prefix;

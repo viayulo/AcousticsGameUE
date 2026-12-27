@@ -17,6 +17,60 @@
 #include "Interfaces/IPluginManager.h"
 #include "SourceControlHelpers.h"
 
+#define LOCTEXT_NAMESPACE "ProjectAcousticsMaterials"
+
+// Only localize the UI. Triton and the saved material mappings use the original names.
+static FText GetAcousticMaterialLabel(const FString& name)
+{
+    static const TMap<FString, FText> labels = {
+        {TEXT("Custom"), LOCTEXT("Custom", "Custom")},
+        {TEXT("brick unglazed"), LOCTEXT("BrickUnglazed", "brick unglazed")},
+        {TEXT("brick painted"), LOCTEXT("BrickPainted", "brick painted")},
+        {TEXT("gypsum board"), LOCTEXT("GypsumBoard", "gypsum board")},
+        {TEXT("concrete rough"), LOCTEXT("ConcreteRough", "concrete rough")},
+        {TEXT("concreteblock painted"), LOCTEXT("ConcreteblockPainted", "concreteblock painted")},
+        {TEXT("glass heavy pane"), LOCTEXT("GlassHeavyPane", "glass heavy pane")},
+        {TEXT("glass window"), LOCTEXT("GlassWindow", "glass window")},
+        {TEXT("tile glazed"), LOCTEXT("TileGlazed", "tile glazed")},
+        {TEXT("plaster brick"), LOCTEXT("PlasterBrick", "plaster brick")},
+        {TEXT("plaster concreteblock"), LOCTEXT("PlasterConcreteblock", "plaster concreteblock")},
+        {TEXT("wood plywood panel"), LOCTEXT("WoodPlywoodPanel", "wood plywood panel")},
+        {TEXT("steel"), LOCTEXT("Steel", "steel")},
+        {TEXT("wood panel"), LOCTEXT("WoodPanel", "wood panel")},
+        {TEXT("sand"), LOCTEXT("Sand", "sand")},
+        {TEXT("concreteblock coarse"), LOCTEXT("ConcreteblockCoarse", "concreteblock coarse")},
+        {TEXT("drapery light"), LOCTEXT("DraperyLight", "drapery light")},
+        {TEXT("drapery medium"), LOCTEXT("DraperyMedium", "drapery medium")},
+        {TEXT("drapery heavy"), LOCTEXT("DraperyHeavy", "drapery heavy")},
+        {TEXT("fiberboard shreddedwood"), LOCTEXT("FiberboardShreddedwood", "fiberboard shreddedwood")},
+        {TEXT("polystyrene"), LOCTEXT("Polystyrene", "polystyrene")},
+        {TEXT("rubber"), LOCTEXT("Rubber", "rubber")},
+        {TEXT("leather"), LOCTEXT("Leather", "leather")},
+        {TEXT("asphalt"), LOCTEXT("Asphalt", "asphalt")},
+        {TEXT("concrete painted"), LOCTEXT("ConcretePainted", "concrete painted")},
+        {TEXT("wood"), LOCTEXT("Wood", "wood")},
+        {TEXT("wood varnished"), LOCTEXT("WoodVarnished", "wood varnished")},
+        {TEXT("carpet heavy"), LOCTEXT("CarpetHeavy", "carpet heavy")},
+        {TEXT("gravel"), LOCTEXT("Gravel", "gravel")},
+        {TEXT("grass"), LOCTEXT("Grass", "grass")},
+        {TEXT("snow fresh"), LOCTEXT("SnowFresh", "snow fresh")},
+        {TEXT("soil rough"), LOCTEXT("SoilRough", "soil rough")},
+        {TEXT("soil packed"), LOCTEXT("SoilPacked", "soil packed")},
+        {TEXT("wood tree"), LOCTEXT("WoodTree", "wood tree")},
+        {TEXT("water surface"), LOCTEXT("WaterSurface", "water surface")},
+        {TEXT("concrete"), LOCTEXT("Concrete", "concrete")},
+        {TEXT("glass"), LOCTEXT("Glass", "glass")},
+        {TEXT("plastic"), LOCTEXT("Plastic", "plastic")},
+        {TEXT("Default"), LOCTEXT("Default", "Default")},
+    };
+
+    if (const FText* label = labels.Find(name.Equals(TEXT("ReservedDefault"), ESearchCase::IgnoreCase) ? TEXT("Default") : name))
+    {
+        return *label;
+    }
+    return FText::FromString(name);
+}
+
 void FMaterialRow::Construct(
     const FArguments& InArgs, const TSharedRef<STableViewBase>& InOwnerTable, TSharedPtr<MaterialItem> InItem,
     TArray<TSharedPtr<TritonAcousticMaterial>> ComboBoxMaterials)
@@ -68,7 +122,7 @@ TSharedRef<SWidget> FMaterialRow::GenerateWidgetForColumn(const FName& Column)
             .Padding(2, 0, 0, 0)
             [
                 SNew(SNumericEntryBox<float>)
-                    .ToolTipText(FText::FromString(TEXT("Adjust the absorption value for this material (custom material only). 0 = perfectly reflective, 1 = perfectly absorptive.")))
+                    .ToolTipText(LOCTEXT("AbsorptionTooltip", "Adjust the absorption value for this material (custom material only). 0 = perfectly reflective, 1 = perfectly absorptive."))
                     .IsEnabled_Lambda([]() { return !AcousticsSharedState::IsPrebakeActive(); })
                     .AllowSpin(true)
                     .Value(this, &FMaterialRow::GetAbsorptionValue)
@@ -89,7 +143,7 @@ TSharedRef<SWidget> FMaterialRow::GenerateWidgetForColumn(const FName& Column)
 
     return
         SNew(STextBlock)
-            .Text(FText::FromString(TEXT("n/a")));
+            .Text(LOCTEXT("NotApplicable", "n/a"));
 }
 
 TOptional<float> FMaterialRow::GetAbsorptionValue() const
@@ -148,6 +202,10 @@ void FMaterialRow::UpdateUserDataOnMaterial()
 // Callback for generating the contents of each row in the Acoustics combo box dropdown.
 TSharedRef<SWidget> FMaterialRow::HandleComboBoxGenerateWidget(TSharedPtr<TritonAcousticMaterial> InItem)
 {
+    FNumberFormattingOptions format;
+    format.MinimumFractionalDigits = 2;
+    format.MaximumFractionalDigits = 2;
+
     // clang-format off
     return
         SNew(SHorizontalBox)
@@ -158,7 +216,7 @@ TSharedRef<SWidget> FMaterialRow::HandleComboBoxGenerateWidget(TSharedPtr<Triton
         .VAlign(VAlign_Center)
         [
             SNew(STextBlock)
-                .Text(FText::FromString(InItem->Name))
+                .Text(GetAcousticMaterialLabel(InItem->Name))
         ]
 
         + SHorizontalBox::Slot()
@@ -167,7 +225,7 @@ TSharedRef<SWidget> FMaterialRow::HandleComboBoxGenerateWidget(TSharedPtr<Triton
         .VAlign(VAlign_Center)
         [
             SNew(STextBlock)
-                .Text(FText::FromString(FString::Printf(TEXT("%0.2f"), InItem->Absorptivity)))
+                .Text(FText::AsNumber(InItem->Absorptivity, &format))
         ];
 
     // clang-format on
@@ -175,10 +233,7 @@ TSharedRef<SWidget> FMaterialRow::HandleComboBoxGenerateWidget(TSharedPtr<Triton
 
 FText FMaterialRow::HandleComboBoxText() const
 {
-    if (m_MaterialItem->AcousticMaterialName == "reserveddefault")
-    {
-        return FText::FromString("Default");
-    }
-
-    return FText::FromString(m_MaterialItem->AcousticMaterialName);
+    return GetAcousticMaterialLabel(m_MaterialItem->AcousticMaterialName);
 }
+
+#undef LOCTEXT_NAMESPACE

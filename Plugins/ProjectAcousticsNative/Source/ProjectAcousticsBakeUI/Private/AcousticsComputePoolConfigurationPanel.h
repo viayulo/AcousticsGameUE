@@ -48,7 +48,7 @@ struct FComputePoolConfig
             (DisplayName = "Estimated Bake Time",
              tooltip = "Estimated time to get processing results back from Azure Batch"),
         Category = "Compute Pool")
-    FString m_TimeEstimate;
+    FText m_TimeEstimate;
 
     UPROPERTY(
         VisibleAnywhere, BlueprintReadOnly, NonTransactional, Transient,
@@ -56,7 +56,7 @@ struct FComputePoolConfig
             (DisplayName = "Estimated Compute Cost",
              tooltip = "Total amount of computing time needed to run the simulation on Azure Batch"),
         Category = "Compute Pool")
-    FString m_CostEstimate;
+    FText m_CostEstimate;
 };
 
 USTRUCT(BlueprintType, meta = (DisplayName = "Compute Pool"))

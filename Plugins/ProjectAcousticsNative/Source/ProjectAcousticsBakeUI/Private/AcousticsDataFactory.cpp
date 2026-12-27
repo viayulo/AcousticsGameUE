@@ -17,7 +17,7 @@ UAcousticsDataFactory::UAcousticsDataFactory(const FObjectInitializer& ObjectIni
 {
     // Property initialization
     SupportedClass = UAcousticsData::StaticClass();
-    Formats.Add(TEXT("ace;Project Acoustics Data"));
+    Formats.Add(FString(TEXT("ace;")) + NSLOCTEXT("ProjectAcoustics", "AceFileType", "Project Acoustics Data").ToString());
 
     // It's not valid to create a new ACE asset without a backing file
     // Turn off the "Create New" behavior, which will bypass any file import hooks
