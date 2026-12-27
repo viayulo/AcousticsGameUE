@@ -281,6 +281,7 @@ bool FProjectAcousticsDebugRender::UpdateSourceAcoustics(
     const FName eventName = FName("");
     const bool shouldDraw = false;
 
+    FScopeLock Lock(&m_DebugCacheLock);
     if (!m_DebugCache.Contains(sourceID))
     {
         m_DebugCache.Add(
@@ -311,6 +312,7 @@ bool FProjectAcousticsDebugRender::UpdateSourceAcoustics(
 bool FProjectAcousticsDebugRender::UpdateSourceDebugInfo(
     uint64_t sourceID, bool shouldDraw, FName displayName, bool isBeingDestroyed)
 {
+    FScopeLock Lock(&m_DebugCacheLock);
     // Remove this source's information so we stop rendering it
     if (isBeingDestroyed)
     {
@@ -786,24 +788,24 @@ void FProjectAcousticsDebugRender::DrawSources(AcousticsDrawParameters shouldDra
 
     auto tritonDebug = m_Acoustics->GetTritonDebugInstance();
 
-    for (const auto& pair : m_DebugCache)
+    // The audio thread can add and release sources while the game thread draws the HUD.
+    // Copy only the visible sources so drawing never holds the cache lock.
+    TArray<EmitterDebugInfo> VisibleSources;
     {
-        const auto& info = pair.Value;
-
-        // Only skip out on this source iff:
-        // the individual Source says don't draw AND the global shouldDraw isn't set to ShowAll
-        if (!info.ShouldDraw && shouldDrawSourceParameters != AcousticsDrawParameters::ShowAllParameters)
+        FScopeLock Lock(&m_DebugCacheLock);
+        for (const auto& Pair : m_DebugCache)
         {
-            continue;
+            const auto& Info = Pair.Value;
+            if ((Info.ShouldDraw || shouldDrawSourceParameters == AcousticsDrawParameters::ShowAllParameters) &&
+                FVector::DistSquared(Info.SourceLocation, Info.ListenerLocation) <= FMath::Square(c_MaxDebugDrawDistance))
+            {
+                VisibleSources.Add(Info);
+            }
         }
+    }
 
-        // Don't draw a source if it is too far. Reduces clutter.
-        if (FVector::DistSquared(info.SourceLocation, info.ListenerLocation) >
-            (c_MaxDebugDrawDistance * c_MaxDebugDrawDistance))
-        {
-            continue;
-        }
-
+    for (const auto& info : VisibleSources)
+    {
         // Draw probe weights, receiver weights, and any used safety distances
         constexpr int c_MaxReceiverSamples = 8;
         float aggregateWeights[c_MaxReceiverSamples] = {};

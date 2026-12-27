@@ -10,6 +10,7 @@
 #include "TritonDebugInterface.h"
 #include "Async/Async.h"
 #include "MathUtils.h"
+#include <atomic>
 
 #if !UE_BUILD_SHIPPING
 class FProjectAcousticsDebugRender;
@@ -47,8 +48,10 @@ public:
     // Signal to the counters that this item has finished, retracted, or abandoned
     void SignalStop()
     {
+        // The source can release this work item as soon as it sees the idle flag.
+        volatile int32* DoneCounter = m_DoneCounter;
         FPlatformAtomics::AtomicStore(&m_IsQueuedOrRunning, 0);
-        FPlatformAtomics::InterlockedDecrement(m_DoneCounter);
+        FPlatformAtomics::InterlockedDecrement(DoneCounter);
     }
 
     /** The function to execute on the Task Graph. */
@@ -177,15 +180,16 @@ private:
     // Triton members
     TritonRuntime::TritonAcoustics* m_Triton;
     bool m_TritonInstanceCreated;
-    bool m_AceFileLoaded;
+    FRWLock m_QueryDispatchLock;
+    std::atomic<bool> m_AceFileLoaded;
     FVector m_LastLoadCenterPosition;
     FVector m_LastLoadTileSize;
     TUniquePtr<TritonRuntime::FTritonMemHook> m_TritonMemHook;
     TUniquePtr<TritonRuntime::FTritonLogHook> m_TritonLogHook;
     TUniquePtr<TritonRuntime::FTritonUnrealIOHook> m_TritonIOHook;
     TUniquePtr<TritonRuntime::FTritonAsyncTaskHook> m_TritonTaskHook;
-    bool m_IsOutdoornessStale;
-    float m_CachedOutdoorness;
+    std::atomic<bool> m_IsOutdoornessStale;
+    std::atomic<float> m_CachedOutdoorness;
     FAcousticsDesignParams m_GlobalDesign;
     FTransform m_SpaceTransform;
     FTransform m_InverseSpaceTransform;
@@ -199,13 +203,13 @@ private:
     FCriticalSection m_AcousticQueryResultMapLock;
 
     // Thread pool responsible for maintaining our own pool of thread(s) for running background acoustic queries
-    FQueuedThreadPool* m_ThreadPool;
+    TUniquePtr<FQueuedThreadPool> m_ThreadPool;
 
     // Keep track of how many background queries are queued or running
     volatile int32 m_NumRunningTasks;
 
 #if !UE_BUILD_SHIPPING
-    bool m_IsEnabled;
+    std::atomic<bool> m_IsEnabled;
     TUniquePtr<FProjectAcousticsDebugRender> m_DebugRenderer;
 #endif
 

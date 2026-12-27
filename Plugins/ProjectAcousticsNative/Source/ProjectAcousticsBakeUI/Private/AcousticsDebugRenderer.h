@@ -24,6 +24,12 @@ class AAcousticsDebugRenderer : public AActor
 public:
     AAcousticsDebugRenderer(const FObjectInitializer& ObjectInitializer);
 
+    // The pre-bake visualization lives in the uncooked BakeUI module.
+    virtual bool IsEditorOnly() const override
+    {
+        return true;
+    }
+
     void SetConfiguration(TSharedPtr<AcousticsSimulationConfiguration> config);
     virtual bool ShouldTickIfViewportsOnly() const override;
     virtual void Tick(float deltaSeconds) override;

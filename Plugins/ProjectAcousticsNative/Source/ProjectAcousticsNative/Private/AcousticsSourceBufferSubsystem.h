@@ -17,6 +17,7 @@ class UAcousticsSourceBufferSubsystem final : public UAudioEngineSubsystem, publ
 public:
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
 #if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 6, 0)
     virtual void NotifyActiveSoundCreated(FActiveSound& ActiveSound) override;
 #endif

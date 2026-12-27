@@ -74,14 +74,8 @@ void AAcousticsSpace::BeginPlay()
         m_Acoustics->SetEnabled(AcousticsEnabled);
 #endif
 
-        auto success = LoadAcousticsData(AcousticsData);
-
-        if (success && AutoStream)
-        {
-            // Stream in the first tile if AutoLoad is enabled
-            auto listenerPosition = GetListenerPosition();
-            m_Acoustics->UpdateLoadedRegion(listenerPosition, TileSize, true, true, false);
-        }
+        // LoadAceFile already streams the first tile when AutoStream is enabled.
+        LoadAcousticsData(AcousticsData);
     }
 
 #if !UE_BUILD_SHIPPING

@@ -40,6 +40,7 @@ private:
     FVector m_CameraLook;
     float m_CameraFOV;
     FString m_LoadedFilename;
+    FCriticalSection m_DebugCacheLock;
     TMap<uint64_t, EmitterDebugInfo> m_DebugCache;
 // Ifdef out for non-unity build
 #if !UE_BUILD_SHIPPING

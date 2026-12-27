@@ -18,8 +18,9 @@
 #include "Components/AudioComponent.h"
 #include "ProjectAcousticsLogChannels.h"
 
-FAcousticsSourceDataOverride::FAcousticsSourceDataOverride()
-    : m_Acoustics(nullptr)
+FAcousticsSourceDataOverride::FAcousticsSourceDataOverride(Audio::FDeviceId DeviceId)
+    : m_DeviceId(DeviceId)
+    , m_Acoustics(nullptr)
     , m_IsStereoReverbInitialized(false)
     , m_IsSpatialReverbInitialized(false)
     , m_SpatialReverb(nullptr)
@@ -29,6 +30,11 @@ FAcousticsSourceDataOverride::FAcousticsSourceDataOverride()
 // Initializes the source data override plugin
 void FAcousticsSourceDataOverride::Initialize(const FAudioPluginInitializationParams InitializationParams)
 {
+    m_IsSpatialReverbInitialized = false;
+    m_IsStereoReverbInitialized = false;
+    m_SourceBufferListener.Reset();
+    m_SpatialReverb.Reset();
+
     // Cache module instance
     if (IAcoustics::IsAvailable())
     {
@@ -41,6 +47,8 @@ void FAcousticsSourceDataOverride::Initialize(const FAudioPluginInitializationPa
             Error,
             TEXT("Unable to find IAcoustics instance. This plugin depends on the ProjectAcoustics plugin for "
                  "communicating with the acoustics engine."));
+        m_Acoustics = nullptr;
+        return;
     }
 
     m_LastSuccessfulQueryMap.Reset();
@@ -77,19 +85,15 @@ void FAcousticsSourceDataOverride::Initialize(const FAudioPluginInitializationPa
             return;
         }
 
-        if (InitializationParams.BufferLength < 256)
-        {
-            UE_LOG(
-                LogAcousticsNative,
-                Error,
-                TEXT("Project Acoustics SDO Spatial Reverb does not support buffer sizes of less than 256"));
-            return;
-        }
-
         m_SourceBufferListener = MakeShared<FAcousticsSourceBufferListener>(
             m_SpatialReverb.ToSharedRef(), InitializationParams.NumSources);
 
         m_IsSpatialReverbInitialized = true;
+    }
+
+    if (m_ReverbType != EAcousticsReverbType::StereoConvolution)
+    {
+        return;
     }
 
     USoundSubmix* shortIndoorSubmix = settings->ShortIndoorReverbSubmix.LoadSynchronous();
@@ -163,53 +167,51 @@ void FAcousticsSourceDataOverride::Initialize(const FAudioPluginInitializationPa
 void FAcousticsSourceDataOverride::OnInitSource(
     const uint32 SourceId, const FName& AudioComponentUserId, USourceDataOverridePluginSourceSettingsBase* InSettings)
 {
-    bool showAcousticParameters = false;
-
-    if (InSettings)
+    if (!m_Acoustics || !m_SourceSettings.IsValidIndex(SourceId))
     {
-        // Save the settings for this source
-        m_SourceSettings[SourceId] = static_cast<UAcousticsSourceDataOverrideSourceSettings*>(InSettings);
-
-        showAcousticParameters = m_SourceSettings[SourceId]->Settings.ShowAcousticParameters;
+        return;
     }
 
+    auto* SourceSettings = Cast<UAcousticsSourceDataOverrideSourceSettings>(InSettings);
+    m_SourceSettings[SourceId] = SourceSettings;
     if (IsSpatialReverbInitialized())
     {
         m_SourceBufferListener->SetSourceEnabled(SourceId, false);
-        m_SpatialReverb->OnInitSource(SourceId, AudioComponentUserId, InSettings);
     }
 
-    m_Acoustics->RegisterSourceObject(SourceId);
+    const uint64 ObjectId = GetSourceObjectId(SourceId);
+    m_Acoustics->RegisterSourceObject(ObjectId);
 
 #if !UE_BUILD_SHIPPING
     // Let debug renderer know a new source opened up
-    m_Acoustics->UpdateSourceDebugInfo(SourceId, showAcousticParameters, GetSourceName(SourceId), false);
+    const bool showAcousticParameters = SourceSettings && SourceSettings->Settings.ShowAcousticParameters;
+    m_Acoustics->UpdateSourceDebugInfo(ObjectId, showAcousticParameters, GetSourceName(SourceId), false);
 #endif
 }
 
 // Called when a source is done playing and is released.
 void FAcousticsSourceDataOverride::OnReleaseSource(const uint32 SourceId)
 {
-    bool showAcousticParameters = false;
-
-    m_LastSuccessfulQueryMap.Remove(SourceId);
-
-    if (IsValid(m_SourceSettings[SourceId]))
+    if (!m_Acoustics || !m_SourceSettings.IsValidIndex(SourceId))
     {
-        showAcousticParameters = m_SourceSettings[SourceId]->Settings.ShowAcousticParameters;
+        return;
     }
 
+    m_LastSuccessfulQueryMap.Remove(SourceId);
     if (IsSpatialReverbInitialized())
     {
         // The mixer clears its input buffer in OnSourceReleased, before rendering a reused voice.
         m_SourceBufferListener->SetSourceEnabled(SourceId, false);
     }
 
-    m_Acoustics->UnregisterSourceObject(SourceId);
+    const uint64 ObjectId = GetSourceObjectId(SourceId);
+    m_Acoustics->UnregisterSourceObject(ObjectId);
 
 #if !UE_BUILD_SHIPPING
     // Tell debug renderer this source is going away so stop rendering it
-    m_Acoustics->UpdateSourceDebugInfo(SourceId, showAcousticParameters, GetSourceName(SourceId), true);
+    auto* SourceSettings = m_SourceSettings[SourceId].Get();
+    const bool showAcousticParameters = SourceSettings && SourceSettings->Settings.ShowAcousticParameters;
+    m_Acoustics->UpdateSourceDebugInfo(ObjectId, showAcousticParameters, GetSourceName(SourceId), true);
 #endif
 
     // Clear the settings for this source
@@ -270,8 +272,13 @@ void GetMetaSoundAzimuthAndElevation(
 void FAcousticsSourceDataOverride::GetSourceDataOverrides(
     const uint32 SourceId, const FTransform& InListenerTransform, FWaveInstance* InOutWaveInstance)
 {
-    AcousticsObjectParams objectParams;
-    objectParams.ObjectId = SourceId;
+    if (!m_Acoustics || !m_SourceSettings.IsValidIndex(SourceId))
+    {
+        return;
+    }
+
+    AcousticsObjectParams objectParams{};
+    objectParams.ObjectId = GetSourceObjectId(SourceId);
     objectParams.Design = FAcousticsDesignParams::Default();
     objectParams.DynamicOpeningInfo = {};
     FName SourceName = GetSourceName(SourceId);
@@ -286,8 +293,7 @@ void FAcousticsSourceDataOverride::GetSourceDataOverrides(
     auto listenerLocation = InListenerTransform.GetLocation();
 
     // Save the shared per-source settings if there are any
-    auto sourceSettings = m_SourceSettings[SourceId];
-    if (IsValid(sourceSettings))
+    if (auto* sourceSettings = m_SourceSettings[SourceId].Get())
     {
         objectParams.Design = sourceSettings->Settings.DesignParams;
         enablePortaling = sourceSettings->Settings.EnablePortaling;
@@ -341,7 +347,7 @@ void FAcousticsSourceDataOverride::GetSourceDataOverrides(
 
     // Run the acoustic query
     bool acousticQuerySuccess =
-        m_Acoustics->UpdateObjectParameters(SourceId, sourceLocation, listenerLocation, objectParams);
+        m_Acoustics->UpdateObjectParameters(objectParams.ObjectId, sourceLocation, listenerLocation, objectParams);
 
     // If failed, try to grab the last successful query
     if (!acousticQuerySuccess)
@@ -362,7 +368,7 @@ void FAcousticsSourceDataOverride::GetSourceDataOverrides(
     }
 
 #if !UE_BUILD_SHIPPING
-    m_Acoustics->UpdateSourceDebugInfo(SourceId, showAcousticParameters, SourceName, false);
+    m_Acoustics->UpdateSourceDebugInfo(objectParams.ObjectId, showAcousticParameters, SourceName, false);
 #endif
 
     if (IsSpatialReverbInitialized() && (!acousticQuerySuccess || !enableReverb))
@@ -499,12 +505,9 @@ void FAcousticsSourceDataOverride::GetSpatialReverbOutputChannelDirections(
     }
 }
 
-void FAcousticsSourceDataOverride::CopySpatialReverbOutputBuffer(const uint32 outputChannelIndex, float* outputBuffer)
+bool FAcousticsSourceDataOverride::CopySpatialReverbOutputBuffer(uint32 outputChannelIndex, TArrayView<float> outputBuffer)
 {
-    if (IsSpatialReverbInitialized())
-    {
-        m_SpatialReverb->CopyOutputChannel(outputChannelIndex, outputBuffer);
-    }
+    return IsSpatialReverbInitialized() && m_SpatialReverb->CopyOutputChannel(outputChannelIndex, outputBuffer);
 }
 
 void FAcousticsSourceDataOverride::ProcessReverb(
@@ -566,29 +569,33 @@ void FAcousticsSourceDataOverride::ProcessReverb(
         {
             // If portaling is disabled, treat the wet path like the dry, and use the line-of-sight direction.
             params.Wet.AngularSpreadDegrees = 0;
-            const auto sourceLineOfSightDirection = InOutWaveInstance->Location - listenerLocation;
+            const auto sourceLineOfSightDirection = (InOutWaveInstance->Location - listenerLocation).GetSafeNormal();
             const FVector transformedDirection =
                 AcousticsUtils::UnrealDirectionToHrtfEngine(sourceLineOfSightDirection);
             params.Wet.WorldLockedArrivalDirection =
                 VectorF(transformedDirection.X, transformedDirection.Y, transformedDirection.Z);
         }
-        m_SpatialReverb->SetHrtfParametersForSource(SourceId, &params);
-        m_SourceBufferListener->SetSourceEnabled(SourceId, true);
+        const bool bParametersAccepted = m_SpatialReverb->SetHrtfParametersForSource(SourceId, &params);
+        m_SourceBufferListener->SetSourceEnabled(SourceId, bParametersAccepted);
     }
     // For rendering the stereo reverb with our bank of convolution reverbs
     else if (m_ReverbType == EAcousticsReverbType::StereoConvolution && m_IsStereoReverbInitialized)
     {
         auto settings = GetDefault<UAcousticsSourceDataOverrideSettings>();
 
-        // Calulate the reverb bus weights based on the Triton reverb time
+        // Calculate the reverb bus weights based on the Triton reverb time.
         m_ReverbBusDecayTimes[0] = settings->ShortReverbLength;
         m_ReverbBusDecayTimes[1] = settings->MediumReverbLength;
         m_ReverbBusDecayTimes[2] = settings->LongReverbLength;
-        m_Acoustics->CalculateReverbSendWeights(
-            wetDecayTimeDesigned,
-            m_ReverbBusDecayTimes.Num(),
-            m_ReverbBusDecayTimes.GetData(),
-            m_ReverbBusWeights.GetData());
+        if (!m_Acoustics->CalculateReverbSendWeights(
+                wetDecayTimeDesigned,
+                m_ReverbBusDecayTimes.Num(),
+                m_ReverbBusDecayTimes.GetData(),
+                m_ReverbBusWeights.GetData()))
+        {
+            // Never reuse another source's send levels after a failed calculation.
+            return;
+        }
 
         // Mix the gain between outdoor and indoor, apply a gain boost to match loudness of spatial reverb.
         constexpr float stereoReverbGainBoost = 2.8f;

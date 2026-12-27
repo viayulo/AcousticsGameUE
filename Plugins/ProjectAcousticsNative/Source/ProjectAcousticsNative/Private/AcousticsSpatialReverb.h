@@ -7,7 +7,6 @@
 #include "DSP/MultichannelBuffer.h"
 #include "DSP/DeinterleaveView.h"
 
-class USourceDataOverridePluginSourceSettingsBase;
 struct FAudioPluginInitializationParams;
 
 /**
@@ -18,10 +17,12 @@ class FAcousticsSpatialReverb
 {
 public:
     FAcousticsSpatialReverb();
+    ~FAcousticsSpatialReverb();
+    FAcousticsSpatialReverb(const FAcousticsSpatialReverb&) = delete;
+    FAcousticsSpatialReverb& operator=(const FAcousticsSpatialReverb&) = delete;
 
     bool Initialize(const FAudioPluginInitializationParams initializationParams, ESpatialReverbQuality reverbQuality);
 
-    void OnInitSource(const uint32 SourceId, const FName& AudioComponentUserId, USourceDataOverridePluginSourceSettingsBase* InSettings);
     void OnReleaseSource(const uint32 SourceId);
 
     // Return the direction of each output channel (virtual speaker) being rendered in spatial reverb
@@ -34,10 +35,10 @@ public:
     void ProcessAllSources();
 
     // Will copy out the last processed buffer for a single output channel
-    void CopyOutputChannel(const uint32 outputChannelIndex, float* outputBuffer);
+    bool CopyOutputChannel(uint32 outputChannelIndex, TArrayView<float> outputBuffer);
 
     // Send the latest HrtfAcousticParameters for a source to HrtfDsp
-    void SetHrtfParametersForSource(const uint32 sourceId, const HrtfAcousticParameters* params);
+    bool SetHrtfParametersForSource(uint32 sourceId, const HrtfAcousticParameters* params);
 
 private:
     // Set up the output channels and numChannels based on the current m_QualitySetting
@@ -70,7 +71,7 @@ private:
     TArray<FVector> m_OutputChannelDirections;
 
     // Handle to our HrtfEngine instance
-    ObjectHandle m_HrtfEngine;
+    ObjectHandle m_HrtfEngine = nullptr;
 
     // Whether the HrtfEngine and all the reverb state has been fully initialized
     bool m_IsInitialized;

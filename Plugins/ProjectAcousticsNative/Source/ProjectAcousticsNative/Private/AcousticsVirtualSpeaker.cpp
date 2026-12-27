@@ -6,20 +6,25 @@
 
 void FSoundEffectAcousticsVirtualSpeaker::Init(const FSoundEffectSourceInitData& InitData)
 {
-    auto _Preset = static_cast<const USoundEffectAcousticsVirtualSpeakerPreset*>(Preset.Get());
-    m_SourceDataOverrideptr = _Preset->SourceDataOverridePtr;
-    m_SpeakerIndex = _Preset->SpeakerIndex;
+    OnPresetChanged();
 }
 
 void FSoundEffectAcousticsVirtualSpeaker::OnPresetChanged()
 {
-    auto _Preset = static_cast<const USoundEffectAcousticsVirtualSpeakerPreset*>(Preset.Get());
-    m_SourceDataOverrideptr = _Preset->SourceDataOverridePtr;
-    m_SpeakerIndex = _Preset->SpeakerIndex;
+    m_SourceDataOverridePtr.Reset();
+    if (const auto* SpeakerPreset = Cast<USoundEffectAcousticsVirtualSpeakerPreset>(Preset.Get()))
+    {
+        m_SourceDataOverridePtr = SpeakerPreset->SourceDataOverridePtr;
+        m_SpeakerIndex = SpeakerPreset->SpeakerIndex;
+    }
 }
 
 void FSoundEffectAcousticsVirtualSpeaker::ProcessAudio(const FSoundEffectSourceInputData& InData, float* OutAudioBufferData)
 {
-    // Send the spatial reverb output for this individual virtual speaker
-    m_SourceDataOverrideptr->CopySpatialReverbOutputBuffer(m_SpeakerIndex, OutAudioBufferData);
+    auto SourceDataOverride = m_SourceDataOverridePtr.Pin();
+    if (!SourceDataOverride ||
+        !SourceDataOverride->CopySpatialReverbOutputBuffer(m_SpeakerIndex, MakeArrayView(OutAudioBufferData, InData.NumSamples)))
+    {
+        FMemory::Memzero(OutAudioBufferData, InData.NumSamples * sizeof(float));
+    }
 }

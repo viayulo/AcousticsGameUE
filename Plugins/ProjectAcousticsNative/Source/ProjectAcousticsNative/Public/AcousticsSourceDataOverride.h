@@ -14,7 +14,7 @@
 class FAcousticsSourceDataOverride : public IAudioSourceDataOverride
 {
 public:
-    FAcousticsSourceDataOverride();
+    explicit FAcousticsSourceDataOverride(Audio::FDeviceId DeviceId);
 
     // SourceDataOverride overrides
     virtual void Initialize(const FAudioPluginInitializationParams InitializationParams);
@@ -31,7 +31,7 @@ public:
     // Spatial reverb accessors
     FSharedISourceBufferListenerPtr GetSourceBufferListener() const;
     void GetSpatialReverbOutputChannelDirections(TArray<FVector>& directions, uint32* numOutputChannels);
-    void CopySpatialReverbOutputBuffer(const uint32 outputChannelIndex, float* outputBuffer);
+    bool CopySpatialReverbOutputBuffer(uint32 outputChannelIndex, TArrayView<float> outputBuffer);
     EAcousticsReverbType GetReverbType()
     {
         return m_ReverbType;
@@ -43,6 +43,13 @@ public:
     }
 
 private:
+    // Mixer voice indices are per device, while the acoustic query and debug caches are shared.
+    const Audio::FDeviceId m_DeviceId;
+    uint64 GetSourceObjectId(uint32 SourceId) const
+    {
+        return (uint64(m_DeviceId) << 32) | SourceId;
+    }
+
     void
     ApplyAcousticsDesignParamsOverrides(UWorld* world, FVector listenerLocation, FAcousticsDesignParams& designParams);
     void ProcessReverb(
@@ -72,7 +79,7 @@ private:
     FSoundSubmixSendInfo m_LongOutdoorSubmixSend;
 
     // Source settings for all possible sources
-    TArray<UAcousticsSourceDataOverrideSourceSettings*> m_SourceSettings;
+    TArray<TWeakObjectPtr<UAcousticsSourceDataOverrideSourceSettings>> m_SourceSettings;
 
     // Whether or not stereo convolution reverb was successfully loaded
     bool m_IsStereoReverbInitialized = false;

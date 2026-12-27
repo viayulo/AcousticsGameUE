@@ -25,6 +25,12 @@ void UAcousticsSourceBufferSubsystem::Initialize(FSubsystemCollectionBase& Colle
     }
 }
 
+void UAcousticsSourceBufferSubsystem::Deinitialize()
+{
+    Listener.Reset();
+    Super::Deinitialize();
+}
+
 #if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 6, 0)
 void UAcousticsSourceBufferSubsystem::NotifyActiveSoundCreated(FActiveSound& ActiveSound)
 {

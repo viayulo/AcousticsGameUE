@@ -10,13 +10,6 @@ IMPLEMENT_MODULE(FAcousticsSpatializerModule, ProjectAcousticsSpatializer)
 
 void FAcousticsSpatializerModule::StartupModule()
 {
-    // This code will execute after your module is loaded into memory; the exact timing is specified in the .uplugin
-    // file per-module
-    IModularFeatures::Get().RegisterModularFeature(
-        FSpatializationPluginFactory::GetModularFeatureName(), &m_SpatializationPluginFactory);
-    IModularFeatures::Get().RegisterModularFeature(
-        FReverbPluginFactory::GetModularFeatureName(), &m_ReverbPluginFactory);
-
 #if PLATFORM_WINDOWS
     if (m_HrtfDspDll == nullptr)
     {
@@ -40,11 +33,20 @@ void FAcousticsSpatializerModule::StartupModule()
         TEXT("Unsupported Platform. Supported platforms are WINDOWS and ANDROID"));
     return;
 #endif
+    IModularFeatures::Get().RegisterModularFeature(
+        FSpatializationPluginFactory::GetModularFeatureName(), &m_SpatializationPluginFactory);
+    IModularFeatures::Get().RegisterModularFeature(
+        FReverbPluginFactory::GetModularFeatureName(), &m_ReverbPluginFactory);
 }
+
 void FAcousticsSpatializerModule::ShutdownModule()
 {
-    // This function may be called during shutdown to clean up your module.  For modules that support dynamic reloading,
-    // we call this function before unloading the module.
+    IModularFeatures::Get().UnregisterModularFeature(
+        FReverbPluginFactory::GetModularFeatureName(), &m_ReverbPluginFactory);
+    IModularFeatures::Get().UnregisterModularFeature(
+        FSpatializationPluginFactory::GetModularFeatureName(), &m_SpatializationPluginFactory);
+    m_RegisteredAudioDevices.Reset();
+
 #if PLATFORM_WINDOWS
     if (m_HrtfDspDll)
     {

@@ -16,14 +16,13 @@ public:
 
     //~ Begin IAudioPluginListener
     virtual void OnListenerInitialize(FAudioDevice* AudioDevice, UWorld* ListenerWorld) override;
-    virtual void OnListenerUpdated(FAudioDevice* AudioDevice, const int32 ViewportIndex, const FTransform& ListenerTransform, const float InDeltaSeconds) override;
+    virtual void OnWorldChanged(FAudioDevice* AudioDevice, UWorld* ListenerWorld) override;
     virtual void OnListenerShutdown(FAudioDevice* AudioDevice) override;
     //~ End IAudioPluginListener
 
 private:
     bool m_IsInitialized;
 
-    class FAcousticsSpatializerModule* m_ProjectAcousticsModule;
     class FAcousticsSpatializerReverb* m_ReverbPtr;
     class FAcousticsSpatializer* m_SpatializationPtr;
 };

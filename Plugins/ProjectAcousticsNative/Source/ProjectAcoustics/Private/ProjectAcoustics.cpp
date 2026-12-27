@@ -6,6 +6,7 @@
 #include "IAcoustics.h"
 #include "AcousticsDebugRender.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeRWLock.h"
 #include "Logging/StructuredLog.h"
 
 using namespace TritonRuntime;
@@ -63,7 +64,7 @@ FProjectAcousticsModule::FProjectAcousticsModule()
     m_IsEnabled = true;
 #endif
     // Create a threadpool of 1, so that we know that all queries will happen one at a time, from a single thread
-    m_ThreadPool = FQueuedThreadPool::Allocate();
+    m_ThreadPool.Reset(FQueuedThreadPool::Allocate());
     m_ThreadPool->Create(1);
 }
 
@@ -83,6 +84,7 @@ void FProjectAcousticsModule::StartupModule()
     if (!m_Triton)
     {
         UE_LOG(LogAcousticsRuntime, Error, TEXT("Project Acoustics failed to create instance!"));
+        TritonAcoustics::TearDown();
         return;
     }
     m_SpaceTransform = FTransform::Identity;
@@ -96,13 +98,11 @@ void FProjectAcousticsModule::StartupModule()
 
 void FProjectAcousticsModule::ShutdownModule()
 {
-    // This function may be called during shutdown to clean up your module.  For modules that support dynamic reloading,
-    // we call this function before unloading the module.
+    // Drain queries and join the private worker before unloading Triton or module code.
+    WaitForRunningTasks();
+    m_ThreadPool.Reset();
     if (m_Triton)
     {
-        // Make sure there are no lingering background queries still running
-        WaitForRunningTasks();
-
         TritonAcoustics::DestroyInstance(m_Triton);
         TritonAcoustics::TearDown();
         m_Triton = nullptr;
@@ -143,6 +143,8 @@ bool FProjectAcousticsModule::LoadAceFile(const FString& filePath, const float c
         }
     }
 
+    m_CachedOutdoorness = 0.0f;
+    m_IsOutdoornessStale = true;
     m_AceFileLoaded = true;
 
 #if !UE_BUILD_SHIPPING
@@ -161,17 +163,21 @@ void FProjectAcousticsModule::UnloadAceFile(bool clearOldQueries)
 
     if (m_AceFileLoaded)
     {
-        // Make sure there are no lingering background queries still running
+        // Finish synchronous queries and stop new submissions before draining the worker.
+        // Release the lock before waiting so audio updates can return immediately.
+        {
+            FWriteScopeLock DispatchLock(m_QueryDispatchLock);
+            m_AceFileLoaded = false;
+        }
         WaitForRunningTasks();
         if (clearOldQueries)
         {
+            FScopeLock MapLock(&m_AcousticQueryResultMapLock);
             m_AcousticQueryResultMap.Reset();
-            m_NumRunningTasks = 0;
         }
 
         SCOPE_CYCLE_COUNTER(STAT_Acoustics_ClearAce);
         m_Triton->Clear();
-        m_AceFileLoaded = false;
     }
 
     m_TritonIOHook.Reset();
@@ -375,7 +381,8 @@ bool FProjectAcousticsModule::UpdateObjectParameters(
         return false;
     }
 
-    // Validate arguments
+    // Keep unload from clearing the data between the check and dispatch.
+    FReadScopeLock DispatchLock(m_QueryDispatchLock);
     if (!m_AceFileLoaded)
     {
         return false;
@@ -634,7 +641,7 @@ bool FProjectAcousticsModule::UpdateOutdoorness(const FVector& listenerLocation)
     // Since outdoorness depends only on player location, we do work
     // only once per frame, regardless of whether query succeeds or fails.
     // In case of failure, we leave the old cached outdoorness value unmodified.
-    if (m_IsOutdoornessStale)
+    if (m_IsOutdoornessStale.exchange(false))
     {
         auto listener = AcousticsUtils::ToTritonVectorDouble(WorldPositionToTriton(listenerLocation));
         bool success = false;
@@ -650,7 +657,6 @@ bool FProjectAcousticsModule::UpdateOutdoorness(const FVector& listenerLocation)
             }
         }
 
-        m_IsOutdoornessStale = false;
         return success;
     }
 
@@ -695,7 +701,7 @@ bool FProjectAcousticsModule::GetAcousticParameters(
 // Wait for any remaining background queries to finish
 void FProjectAcousticsModule::WaitForRunningTasks()
 {
-    while (m_NumRunningTasks > 0)
+    while (FPlatformAtomics::AtomicRead(&m_NumRunningTasks) > 0)
     {
         FPlatformProcess::Sleep(0);
     }
@@ -772,11 +778,10 @@ FVector FProjectAcousticsModule::WorldDirectionToTriton(const FVector& vec) cons
 
 VectorF FProjectAcousticsModule::TritonDirectionToHrtfEngine(const VectorF& vec) const
 {
-    FVector vecD =
-        AcousticsUtils::ToFVector(vec); // float to double because the inverse space transform requires double
-    auto directionWithTx = m_InverseSpaceTransform.TransformVectorNoScale(vecD);
-    auto hrtfDirectionWithTx = AcousticsUtils::TritonDirectionToHrtfEngine(directionWithTx);
-    return VectorF(hrtfDirectionWithTx.X, hrtfDirectionWithTx.Y, hrtfDirectionWithTx.Z); // back to float
+    // Rotate in Unreal space, the same way as dry arrivals and the MetaSound wet direction.
+    const FVector WorldDirection = TritonDirectionToWorld(AcousticsUtils::ToFVector(vec));
+    const FVector Direction = AcousticsUtils::UnrealDirectionToHrtfEngine(WorldDirection);
+    return VectorF(Direction.X, Direction.Y, Direction.Z);
 }
 
 FQuat FProjectAcousticsModule::GetSpaceRotation() const

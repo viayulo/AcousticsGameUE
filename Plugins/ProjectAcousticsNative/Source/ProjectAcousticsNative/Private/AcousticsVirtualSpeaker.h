@@ -34,9 +34,9 @@ public:
 
 private:
     // Index of this specific output channel (virtual speaker) in the HrtfDsp
-    uint32 m_SpeakerIndex;
+    uint32 m_SpeakerIndex = 0;
 
-    FAcousticsSourceDataOverride* m_SourceDataOverrideptr = nullptr;
+    TWeakPtr<FAcousticsSourceDataOverride> m_SourceDataOverridePtr;
 };
 
 // Preset for the Project Acoustics spatial reverb virtual speaker sound effect
@@ -56,5 +56,5 @@ public:
     // Index of this specific output channel (virtual speaker) in the HrtfDsp
     uint32 SpeakerIndex = 0;
 
-    FAcousticsSourceDataOverride* SourceDataOverridePtr = nullptr;
+    TWeakPtr<FAcousticsSourceDataOverride> SourceDataOverridePtr;
 };

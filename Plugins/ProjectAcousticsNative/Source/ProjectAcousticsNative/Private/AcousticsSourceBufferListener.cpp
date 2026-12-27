@@ -29,18 +29,11 @@ void FAcousticsSourceBufferListener::OnSourceReleased(const int32 InSourceId)
 void FAcousticsSourceBufferListener::OnNewBuffer(const ISourceBufferListener::FOnNewBufferParams& InParams)
 {
     // A sound can produce several voices, and some may never receive a valid acoustics query.
-    if (!m_SourceEnabled.IsValidIndex(InParams.SourceId) ||
+    if (InParams.SampleRate != 48000 || !m_SourceEnabled.IsValidIndex(InParams.SourceId) ||
         !m_SourceEnabled[InParams.SourceId].load(std::memory_order_acquire))
     {
         return;
     }
-
-    check(InParams.NumChannels != 0);
-    check(InParams.SampleRate == 48000);
-
-    // We can receive multi-channel input. That input will be interleaved
-    auto samplesPerSource = InParams.NumSamples / InParams.NumChannels;
-    check(samplesPerSource >= 256);
 
     // Save this source's input buffer to be used later in spatial reverb processing
     m_Reverb->SaveInputBuffer(InParams.SourceId, InParams.AudioData, InParams.NumSamples, InParams.NumChannels);

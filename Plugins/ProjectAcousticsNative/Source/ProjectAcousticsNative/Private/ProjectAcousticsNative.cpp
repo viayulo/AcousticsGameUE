@@ -19,7 +19,7 @@ constexpr auto c_HrtfDspThirdPartyPath = TEXT("Source/ThirdParty/Win64/Release/H
 TAudioSourceDataOverridePtr FSourceDataOverridePluginFactory::CreateNewSourceDataOverridePlugin(FAudioDevice* OwningDevice)
 {
     auto& Module = FModuleManager::GetModuleChecked<FProjectAcousticsNativeModule>("ProjectAcousticsNative");
-    auto SourceDataOverride = MakeShared<FAcousticsSourceDataOverride>();
+    auto SourceDataOverride = MakeShared<FAcousticsSourceDataOverride>(OwningDevice->DeviceID);
     Module.RegisterAudioDevice(OwningDevice, SourceDataOverride);
     return SourceDataOverride;
 }
@@ -60,8 +60,6 @@ void FProjectAcousticsNativeModule::UnregisterAudioDevice(FAudioDevice* AudioDev
 
 void FProjectAcousticsNativeModule::StartupModule()
 {
-    IModularFeatures::Get().RegisterModularFeature(FSourceDataOverridePluginFactory::GetModularFeatureName(), &SourceDataOverridePluginFactory);
-
     AcousticsParameterInterface::RegisterInterface();
 
 #if PLATFORM_WINDOWS
@@ -87,10 +85,14 @@ void FProjectAcousticsNativeModule::StartupModule()
         TEXT("Unsupported Platform. Supported platforms are WINDOWS and ANDROID"));
     return;
 #endif
+    IModularFeatures::Get().RegisterModularFeature(FSourceDataOverridePluginFactory::GetModularFeatureName(), &SourceDataOverridePluginFactory);
 }
 
 void FProjectAcousticsNativeModule::ShutdownModule()
 {
+    IModularFeatures::Get().UnregisterModularFeature(FSourceDataOverridePluginFactory::GetModularFeatureName(), &SourceDataOverridePluginFactory);
+    RegisteredAudioDevices.Reset();
+
 #if PLATFORM_WINDOWS
     if (m_HrtfDspDll)
     {

@@ -6,6 +6,7 @@
 #include "HrtfApi.h"
 #include "DSP/MultichannelBuffer.h"
 #include "AudioDevice.h"
+#include <atomic>
 
 DECLARE_LOG_CATEGORY_EXTERN(LogProjectAcousticsSpatializer, Log, All);
 
@@ -18,11 +19,11 @@ inline float UnrealToHrtfDistance(float unrealUnits)
     return unrealUnits / c_DistanceUnitsUnrealToHrtf;
 }
 
-constexpr auto c_UnrealUnitsToMeters = 0.01f;
-// Function which maps unreal coordinates to MS HRTF coordinates
-inline FVector UnrealToHrtfCoordinates(const FVector& Input, float InDistance)
+// UE's listener-relative EmitterPosition has axes (up, right, back).
+// HrtfDsp expects (right, up, back) and takes the distance separately.
+inline VectorF EmitterDirectionToHrtf(const FVector& Direction)
 {
-    return { c_UnrealUnitsToMeters * Input.Y * InDistance, c_UnrealUnitsToMeters * Input.X * InDistance, -c_UnrealUnitsToMeters * Input.Z * InDistance };
+    return VectorF(Direction.Y, Direction.X, Direction.Z);
 }
 
 class FAcousticsSpatializer : public IAudioSpatialization
@@ -38,23 +39,22 @@ public:
     virtual void
         ProcessAudio(const FAudioPluginSourceInputData& InputData, FAudioPluginSourceOutputData& OutputData) override;
     virtual void OnAllSourcesProcessed() override;
-    bool GetNeedsRendering();
-    void SetNeedsRendering(bool needsRendering);
-    Audio::FAlignedFloatBuffer GetHrtfOutputBuffer();
-    uint32_t GetHrtfOutputBufferLength();
+    // Valid until the next mixer block. Each block can only be consumed once.
+    TArrayView<const float> ConsumeHrtfOutput();
 
 private:
     Audio::FAlignedFloatBuffer m_HrtfOutputBuffer;
-    uint32_t m_HrtfOutputBufferLength;
+    uint32_t m_HrtfOutputBufferLength = 0;
     Audio::FMultichannelBuffer m_SampleBuffers;
     TArray<HrtfInputBuffer> m_HrtfInputBuffers;
-    uint32_t m_HrtfFrameCount;
+    uint32_t m_HrtfFrameCount = 0;
     uint32_t m_MaxSources = 0;
 
     bool m_Initialized = false;
-    bool m_NeedsProcessing = false;
+    // ProcessAudio can be called by several source workers in parallel.
+    std::atomic<bool> m_NeedsProcessing{false};
     bool m_NeedsRendering = false;
 
-    ObjectHandle m_HrtfEngine;
+    ObjectHandle m_HrtfEngine = nullptr;
 };
 

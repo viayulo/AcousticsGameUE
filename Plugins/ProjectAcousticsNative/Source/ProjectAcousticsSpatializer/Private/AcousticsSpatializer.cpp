@@ -35,6 +35,8 @@ TAudioSpatializationPtr FSpatializationPluginFactory::CreateNewSpatializationPlu
 
 void FAcousticsSpatializer::Initialize(const FAudioPluginInitializationParams InitializationParams)
 {
+    Shutdown();
+
     // Check # output channels. Unreal passes in 0 when specifying default
     if (!(InitializationParams.NumOutputChannels == 0 || InitializationParams.NumOutputChannels == 2))
     {
@@ -56,7 +58,7 @@ void FAcousticsSpatializer::Initialize(const FAudioPluginInitializationParams In
     // support variable buffer lengths
     m_HrtfFrameCount = InitializationParams.BufferLength;
 
-        // Read the engineType from the settings page
+    // Read the engineType from the settings page
     HrtfEngineType engineType;
     switch (GetDefault<UAcousticsSpatializerSettings>()->FlexEngineType)
     {
@@ -127,7 +129,18 @@ void FAcousticsSpatializer::Initialize(const FAudioPluginInitializationParams In
 
 void FAcousticsSpatializer::Shutdown()
 {
-    HrtfEngineUninitialize(m_HrtfEngine);
+    // UE shuts down every available spatializer, including ones it never initialized.
+    if (m_HrtfEngine)
+    {
+        HrtfEngineUninitialize(m_HrtfEngine);
+        m_HrtfEngine = nullptr;
+    }
+    m_Initialized = false;
+    m_NeedsProcessing = false;
+    m_NeedsRendering = false;
+    m_SampleBuffers.Reset();
+    m_HrtfInputBuffers.Reset();
+    m_HrtfOutputBuffer.Reset();
 }
 
 bool FAcousticsSpatializer::IsSpatializationEffectInitialized() const
@@ -139,7 +152,7 @@ void FAcousticsSpatializer::OnInitSource(
     const uint32 SourceId, const FName& AudioComponentUserId, USpatializationPluginSourceSettingsBase* InSettings)
 {
     // Don't do any work unless initialization completed successfully
-    if (!m_Initialized)
+    if (!m_Initialized || SourceId >= m_MaxSources)
     {
         return;
     }
@@ -156,6 +169,11 @@ void FAcousticsSpatializer::OnInitSource(
 
 void FAcousticsSpatializer::OnReleaseSource(const uint32 SourceId)
 {
+    if (!m_Initialized || SourceId >= m_MaxSources || !m_HrtfInputBuffers[SourceId].Buffer)
+    {
+        return;
+    }
+
     HrtfEngineReleaseResourcesForSource(m_HrtfEngine, SourceId);
     m_HrtfInputBuffers[SourceId].Buffer = nullptr;
     m_HrtfInputBuffers[SourceId].Length = 0;
@@ -164,19 +182,22 @@ void FAcousticsSpatializer::OnReleaseSource(const uint32 SourceId)
 void FAcousticsSpatializer::ProcessAudio(
     const FAudioPluginSourceInputData& InputData, FAudioPluginSourceOutputData& OutputData)
 {
-    // Don't do any work unless initialization completed successfully
-    if (!m_Initialized)
+    if (!m_Initialized || !m_HrtfInputBuffers.IsValidIndex(InputData.SourceId) ||
+        !m_HrtfInputBuffers[InputData.SourceId].Buffer || !InputData.SpatializationParams ||
+        !InputData.AudioBuffer || InputData.NumChannels <= 0 ||
+        InputData.AudioBuffer->Num() != int64(m_HrtfFrameCount) * InputData.NumChannels)
     {
         return;
     }
 
     HrtfAcousticParameters params = { 0 };
-    FVector NewPosition = UnrealToHrtfCoordinates(InputData.SpatializationParams->EmitterPosition, InputData.SpatializationParams->Distance);
-    params.PrimaryArrivalDirection = { static_cast<float>(NewPosition.X), static_cast<float>(NewPosition.Y), static_cast<float>(NewPosition.Z) };
-    auto hrtfDistance = UnrealToHrtfDistance(InputData.SpatializationParams->Distance);
-    params.EffectiveSourceDistance = hrtfDistance;
+    params.PrimaryArrivalDirection = EmitterDirectionToHrtf(InputData.SpatializationParams->EmitterPosition);
+    params.EffectiveSourceDistance = UnrealToHrtfDistance(InputData.SpatializationParams->Distance);
 
-    HrtfEngineSetParametersForSource(m_HrtfEngine, InputData.SourceId, &params);
+    if (!HrtfEngineSetParametersForSource(m_HrtfEngine, InputData.SourceId, &params))
+    {
+        return;
+    }
 
     // Downmix the input audio to mono
     if (InputData.NumChannels > 1)
@@ -204,7 +225,7 @@ void FAcousticsSpatializer::ProcessAudio(
         FMemory::Memcpy(
             m_SampleBuffers[InputData.SourceId].GetData(), InputData.AudioBuffer->GetData(), m_HrtfFrameCount * sizeof(float));
     }
-    m_NeedsProcessing = true;
+    m_NeedsProcessing.store(true, std::memory_order_relaxed);
 }
 
 void FAcousticsSpatializer::OnAllSourcesProcessed()
@@ -216,15 +237,12 @@ void FAcousticsSpatializer::OnAllSourcesProcessed()
     }
 
     // Only process if there was an active HRTF source this go around
-    if (m_NeedsProcessing)
+    m_NeedsRendering = false;
+    if (m_NeedsProcessing.exchange(false, std::memory_order_relaxed))
     {
         auto samplesProcessed =
             HrtfEngineProcess(m_HrtfEngine, m_HrtfInputBuffers.GetData(), m_MaxSources, m_HrtfOutputBuffer.GetData(), m_HrtfOutputBufferLength);
-        if (samplesProcessed > 0)
-        {
-            m_NeedsProcessing = false;
-            m_NeedsRendering = true;
-        }
+        m_NeedsRendering = samplesProcessed == m_HrtfOutputBufferLength;
 
         // Clear out the input buffers to ensure they don't get rendered again
         for (auto i = 0u; i < m_MaxSources; i++)
@@ -234,24 +252,14 @@ void FAcousticsSpatializer::OnAllSourcesProcessed()
     }
 }
 
-bool FAcousticsSpatializer::GetNeedsRendering()
+TArrayView<const float> FAcousticsSpatializer::ConsumeHrtfOutput()
 {
-    return m_NeedsRendering;
-}
-
-void FAcousticsSpatializer::SetNeedsRendering(bool NeedsRendering)
-{
-    m_NeedsRendering = NeedsRendering;
-}
-
-Audio::FAlignedFloatBuffer FAcousticsSpatializer::GetHrtfOutputBuffer()
-{
+    if (!m_NeedsRendering)
+    {
+        return {};
+    }
+    m_NeedsRendering = false;
     return m_HrtfOutputBuffer;
-}
-
-uint32_t FAcousticsSpatializer::GetHrtfOutputBufferLength()
-{
-    return m_HrtfOutputBufferLength;
 }
 
 #undef LOCTEXT_NAMESPACE

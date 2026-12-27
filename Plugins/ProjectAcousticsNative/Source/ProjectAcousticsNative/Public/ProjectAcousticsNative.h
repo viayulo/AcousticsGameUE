@@ -48,7 +48,7 @@ public:
 private:
     void* m_HrtfDspDll = nullptr;
 
-    // The audio device owns its plugin. Only look it up during subsystem initialization.
+    // The audio device owns its plugin. Look it up when initializing the listener and subsystem.
     TMap<FAudioDevice*, TWeakPtr<FAcousticsSourceDataOverride>> RegisteredAudioDevices;
 
     // Factories

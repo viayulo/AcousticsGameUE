@@ -46,7 +46,7 @@ For additional **documentation** and **bake tools**, please refer to [ProjectAco
 
 <details>
 
-<summary>Spatial Reverb is silent in non-editor builds (fixed in the plugin).</summary>
+<summary>Spatial Reverb is silent in non-editor builds (fixed in the plugin in version 2022.1.426+community.9 and later).</summary>
 
 >**Affected Engine Versions:** 5.6 or later
 >

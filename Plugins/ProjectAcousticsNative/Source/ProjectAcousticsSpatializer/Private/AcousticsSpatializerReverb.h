@@ -41,9 +41,8 @@ public:
     void SetAcousticsSpatializerPlugin(FAcousticsSpatializer* InAcousticsSpatializerPlugin);
 
 private:
-    void InitEffectSubmix();
-
-    FAcousticsSpatializer* m_AcousticsSpatializerPlugin = nullptr;
+    // The game thread connects the device-owned spatializer while the mixer is running.
+    std::atomic<FAcousticsSpatializer*> m_AcousticsSpatializerPlugin{nullptr};
 
     // the ReverbSubmix is the holder for a effects processing chain that is hosted by the Reverb plugin
     TWeakObjectPtr<USoundSubmix> m_ReverbSubmix;
@@ -51,10 +50,6 @@ private:
     // and allows for modifying the outgoing signal.  this effect copies data generated from the spatializer
     // plugin and places that post-processed data into the effects chain for further mixing with the master mixer graph
     FSoundEffectSubmixPtr m_SubmixEffect;
-
-    // Extra scratch buffer
-    Audio::FAlignedFloatBuffer m_ScratchBufferHrtf;
-    Audio::FAlignedFloatBuffer m_ScratchBufferOutput;
 };
 
 class FAcousticsSpatializerReverbSubmix : public FSoundEffectSubmix

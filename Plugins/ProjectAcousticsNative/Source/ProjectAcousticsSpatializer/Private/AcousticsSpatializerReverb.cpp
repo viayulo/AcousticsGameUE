@@ -4,9 +4,6 @@
 #include "AcousticsSpatializerReverb.h"
 #include "AcousticsSpatializerSettings.h"
 #include "ProjectAcousticsSpatializer.h"
-#include "DSP/MultichannelBuffer.h"
-#include "DSP/DeinterleaveView.h"
-#include "DSP/FloatArrayMath.h"
 #include "Runtime/Launch/Resources/Version.h"
 
 TAudioReverbPtr FReverbPluginFactory::CreateNewReverbPlugin(FAudioDevice* OwningDevice)
@@ -47,69 +44,38 @@ void FAcousticsSpatializerReverb::ProcessSourceAudio(
 
 void FAcousticsSpatializerReverb::ProcessMixedAudio(const FSoundEffectSubmixInputData& InData, FSoundEffectSubmixOutputData& OutData)
 {
-    if (m_AcousticsSpatializerPlugin && m_AcousticsSpatializerPlugin->GetNeedsRendering())
+    auto& Output = *OutData.AudioBuffer;
+    auto* Spatializer = m_AcousticsSpatializerPlugin.load();
+    const auto Stereo = Spatializer ? Spatializer->ConsumeHrtfOutput() : TArrayView<const float>();
+
+    // This dedicated submix supplies the external spatializer's entire output.
+    if (Stereo.IsEmpty() || Stereo.Num() != 2 * InData.NumFrames ||
+        OutData.NumChannels <= 0 || Output.Num() != InData.NumFrames * OutData.NumChannels)
     {
-        // Copy the HRTF processed audio into the output stream
-        Audio::FAlignedFloatBuffer outputBuffer = m_AcousticsSpatializerPlugin->GetHrtfOutputBuffer();
-        uint32_t outputBufferLength = m_AcousticsSpatializerPlugin->GetHrtfOutputBufferLength();
+        FMemory::Memzero(Output.GetData(), Output.Num() * sizeof(float));
+        return;
+    }
 
-        if (OutData.NumChannels == 2)
+    if (OutData.NumChannels == 2)
+    {
+        FMemory::Memcpy(Output.GetData(), Stereo.GetData(), Stereo.Num() * sizeof(float));
+    }
+    else if (OutData.NumChannels == 1)
+    {
+        for (int32 Frame = 0; Frame < InData.NumFrames; ++Frame)
         {
-            // copy the dry path
-            FMemory::Memcpy(OutData.AudioBuffer->GetData(), outputBuffer.GetData(), outputBufferLength * sizeof(float));
+            Output[Frame] = (Stereo[2 * Frame] + Stereo[2 * Frame + 1]) * UE_INV_SQRT_2;
         }
-        else if (OutData.NumChannels > 2)
+    }
+    else
+    {
+        // Only the front left and right channels carry binaural audio.
+        FMemory::Memzero(Output.GetData(), Output.Num() * sizeof(float));
+        for (int32 Frame = 0; Frame < InData.NumFrames; ++Frame)
         {
-            // If the output buffer has more than 2 channels we copy the HRTF-processed signal into the first 2 channels
-            Audio::TAutoDeinterleaveView<float, Audio::FAudioBufferAlignedAllocator> DeinterleaveViewHrtf(outputBuffer, m_ScratchBufferHrtf, 2);
-            float* OutputBufferPtr = OutData.AudioBuffer->GetData();
-
-            for (auto HrtfChannel : DeinterleaveViewHrtf)
-            {
-                auto inData = HrtfChannel.Values.GetData();
-                auto inDataCount = HrtfChannel.Values.Num();
-                for (int32 i = 0; i < inDataCount; ++i)
-                {
-                    const int32 output_offset = i * OutData.NumChannels + HrtfChannel.ChannelIndex;
-                    OutputBufferPtr[output_offset] = inData[i];
-                }
-            }
+            Output[Frame * OutData.NumChannels] = Stereo[2 * Frame];
+            Output[Frame * OutData.NumChannels + 1] = Stereo[2 * Frame + 1];
         }
-        else if (OutData.NumChannels == 1)
-        {
-            UE_LOG(LogProjectAcousticsSpatializer, Warning, TEXT("Project Acoustics Reverb connected to 1-channel output, down-mixing spatialized audio"));
-
-#if ENGINE_MAJOR_VERSION == 5
-            // Sum both channels into mono buffer
-            Audio::TAutoDeinterleaveView<float, Audio::FAudioBufferAlignedAllocator> DeinterleaveView(outputBuffer, m_ScratchBufferHrtf, 2);
-            for (auto HrtfChannel : DeinterleaveView)
-            {
-#if ENGINE_MINOR_VERSION > 0
-                Audio::ArrayMixIn(HrtfChannel.Values, *OutData.AudioBuffer, 1.f / FMath::Sqrt(2.0));
-            }
-#else
-                Audio::MixInBufferFast(HrtfChannel.Values, *OutData.AudioBuffer);
-            }
-
-            // Equal power sum. assuming incoherrent signals.
-            Audio::MultiplyBufferByConstantInPlace(*OutData.AudioBuffer, 1.f / FMath::Sqrt(2.0));
-#endif
-#else  // !ENGINE_MAJOR_VERSION == 5
-            float* OutputBufferPtr = OutData.AudioBuffer->GetData();
-            for (int32 i = 0; i < InData.NumFrames; ++i)
-            {
-                const int32 stereoOffset = i * 2;
-                OutputBufferPtr[i] = 1.f / FMath::Sqrt(2.0) * (outputBuffer[stereoOffset] + outputBuffer[stereoOffset + 1]);
-            }
-#endif
-        }
-
-        // clear shared buffer
-        FMemory::Memset(
-            outputBuffer.GetData(),
-            0,
-            outputBufferLength * sizeof(float));
-        m_AcousticsSpatializerPlugin->SetNeedsRendering(false);
     }
 }
 
@@ -155,9 +121,9 @@ USoundSubmix* FAcousticsSpatializerReverb::GetSubmix()
 {
     if (!m_ReverbSubmix.IsValid())
     {
-        static const FString DefaultSubmixName = TEXT("Project Acoustics Reverb Submix");
-
-        m_ReverbSubmix = NewObject<USoundSubmix>(USoundSubmix::StaticClass(), *DefaultSubmixName);
+        // Multiple PIE devices can coexist. Give each one its own transient submix and preset.
+        const FName SubmixName = MakeUniqueObjectName(GetTransientPackage(), USoundSubmix::StaticClass(), TEXT("ProjectAcousticsReverbSubmix"));
+        m_ReverbSubmix = NewObject<USoundSubmix>(GetTransientPackage(), SubmixName, RF_Transient);
         m_ReverbSubmix->bMuteWhenBackgrounded = true;
 #if ENGINE_MAJOR_VERSION == 5
         m_ReverbSubmix->bAutoDisable = false;  // avoid turning off submix during silence
@@ -176,8 +142,7 @@ USoundSubmix* FAcousticsSpatializerReverb::GetSubmix()
 
     if (!bFoundPreset)
     {
-        static const FString DefaultPresetName = TEXT("ProjectAcousticsReverbDefault_0");
-        m_ReverbSubmix->SubmixEffectChain.Add(NewObject<UAcousticsSpatializerReverbSubmixPreset>(UAcousticsSpatializerReverbSubmixPreset::StaticClass(), *DefaultPresetName));
+        m_ReverbSubmix->SubmixEffectChain.Add(NewObject<UAcousticsSpatializerReverbSubmixPreset>(m_ReverbSubmix.Get()));
     }
 
     return m_ReverbSubmix.Get();

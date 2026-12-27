@@ -6,7 +6,6 @@
 
 FAcousticsSpatializerPluginListener::FAcousticsSpatializerPluginListener()
     : m_IsInitialized(false),
-      m_ProjectAcousticsModule(nullptr),
       m_ReverbPtr(nullptr),
       m_SpatializationPtr(nullptr)
 {
@@ -20,20 +19,15 @@ void FAcousticsSpatializerPluginListener::OnListenerInitialize(FAudioDevice* Aud
         return;
     }
 
-    if (!m_ProjectAcousticsModule)
-    {
-        m_ProjectAcousticsModule = &FModuleManager::GetModuleChecked<FAcousticsSpatializerModule>("ProjectAcousticsSpatializer");
-    }
-
-    // Get the names of the currently configured spatializer / reverb
-    const FString CurrentSpatializerPluginName = AudioPluginUtilities::GetDesiredPluginName(EAudioPlugin::SPATIALIZATION);
+    // The device can select a different spatializer from the one in project settings.
+    const auto Spatializer = AudioDevice->GetCurrentSpatializationPluginInterfaceInfo();
     const FString CurrentReverbPluginName = AudioPluginUtilities::GetDesiredPluginName(EAudioPlugin::REVERB);
     IAudioReverb* CurrentReverbPtr = AudioDevice->ReverbPluginInterface.Get();
-    IAudioSpatialization* CurrentSpatializationPtr = AudioDevice->GetSpatializationPluginInterface().Get();
+    IAudioSpatialization* CurrentSpatializationPtr = Spatializer.SpatializationPlugin.Get();
 
     // Check if reverb and spatializer are Project Acoustics
     bool ReverbIsProjectAcoustics = CurrentReverbPtr != nullptr && CurrentReverbPluginName.Equals("Project Acoustics");
-    bool SpatializationIsProjectAcoustics = CurrentSpatializationPtr != nullptr && CurrentSpatializerPluginName.Equals("Project Acoustics");
+    bool SpatializationIsProjectAcoustics = CurrentSpatializationPtr != nullptr && Spatializer.PluginName == TEXT("Project Acoustics");
 
     if (ReverbIsProjectAcoustics && SpatializationIsProjectAcoustics)
     {
@@ -53,8 +47,10 @@ void FAcousticsSpatializerPluginListener::OnListenerInitialize(FAudioDevice* Aud
     m_IsInitialized = true;
 }
 
-void FAcousticsSpatializerPluginListener::OnListenerUpdated(FAudioDevice* AudioDevice, const int32 ViewportIndex, const FTransform& ListenerTransform, const float InDeltaSeconds)
+void FAcousticsSpatializerPluginListener::OnWorldChanged(FAudioDevice* AudioDevice, UWorld* ListenerWorld)
 {
+    // A shared editor device can receive its first game world when PIE starts.
+    OnListenerInitialize(AudioDevice, ListenerWorld);
 }
 
 void FAcousticsSpatializerPluginListener::OnListenerShutdown(FAudioDevice* AudioDevice)
@@ -66,13 +62,12 @@ void FAcousticsSpatializerPluginListener::OnListenerShutdown(FAudioDevice* Audio
     }
 
     // unregister the AudioDevice
-    if (m_ProjectAcousticsModule)
+    if (auto* Module = FModuleManager::GetModulePtr<FAcousticsSpatializerModule>("ProjectAcousticsSpatializer"))
     {
-        m_ProjectAcousticsModule->UnregisterAudioDevice(AudioDevice);
+        Module->UnregisterAudioDevice(AudioDevice);
     }
 
     m_IsInitialized = false;
-    m_ProjectAcousticsModule = nullptr;
     m_ReverbPtr = nullptr;
     m_SpatializationPtr = nullptr;
 
